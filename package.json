@@ -1,6 +1,6 @@
 {
   "name": "webora",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Webora — AI Website Builder for Windows",
   "main": "dist-electron/main.js",
   "author": "Webora",
