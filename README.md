@@ -6,6 +6,17 @@ Built with Electron 33, React 18, TypeScript, Vite, Tailwind, Zustand, Monaco an
 
 ---
 
+## What's new in 1.2.1
+
+- **Freeform canvas.** A new **Freeform** toggle in the editor toolbar (next to zoom) lets you drag any element anywhere on the page, position it with exact coordinates, and rotate it to any angle. It is on by default and sits alongside the normal flow layout.
+  - **Drag anywhere.** Click-drag any element directly on the canvas to place it freely. Grid snapping applies by default; hold **Alt** while dragging to bypass it.
+  - **Any angle.** Drag the rotation handle above a selected element, or hold **Shift** to snap rotation to 15° increments.
+  - **Exact coordinates.** Pin an element to the canvas and the Design panel exposes **X, Y, Width, Height, Angle** and **Layer (z-index)** inputs you can type into. Arrow keys nudge pinned elements 1 px (10 px with **Shift**).
+  - **Per-device placement.** Freeform coordinates are saved per breakpoint (desktop / tablet / mobile) using the existing style buckets, and smaller breakpoints override an inherited absolute position with `position: static` so responsive layouts still behave.
+  - **Drop at the pointer.** In freeform mode, new library elements land at the exact drop point. The canvas page height auto-expands to contain freeform elements.
+  - **Return to normal flow.** Unpinning restores the element's original margins and removes positioning; rotation and layer order are retained.
+- Freeform source lives in `src/lib/freeform.ts`; drag, rotation and page-height logic is in `src/editor/Canvas.tsx`; the **Freeform** inspector section is in `src/editor/PropertiesPanel.tsx`.
+
 ## What's new in 1.2
 
 - **AI Studio sessions.** Every website gets its own chat with a persistent history rail. Rename or delete chats, reload the app without losing them, and keep editing the same draft on follow-up prompts. Drafts stay in AI Studio until **Open in editor** adds them to My Projects.
@@ -22,11 +33,11 @@ Built with Electron 33, React 18, TypeScript, Vite, Tailwind, Zustand, Monaco an
 
 ### Option A — Installer
 
-Download `Webora.Setup.1.2.0.exe` from the [v1.2.0 release](https://github.com/ecn1/webora/releases/tag/v1.2.0) and run it. The NSIS installer lets you choose the install folder and creates Desktop and Start Menu shortcuts.
+Download `Webora.Setup.1.2.1.exe` from the [v1.2.1 release](https://github.com/ecn1/webora/releases/tag/v1.2.1) and run it. The NSIS installer lets you choose the install folder and creates Desktop and Start Menu shortcuts.
 
 ### Option B — Portable
 
-Download `Webora.1.2.0.exe` from the same release and run it. No installation; it unpacks to a temporary folder and launches. Projects are still stored in `%APPDATA%\webora\webora-data`, so they persist between runs.
+Download `Webora.1.2.1.exe` from the same release and run it. No installation; it unpacks to a temporary folder and launches. Projects are still stored in `%APPDATA%\webora\webora-data`, so they persist between runs.
 
 Both binaries are unsigned, so Windows SmartScreen may show a warning. Choose **More info → Run anyway**. SHA-256 checksums are in the release notes and `DEVELOPMENT_LOG.md`; verify with `Get-FileHash <file> -Algorithm SHA256`.
 
