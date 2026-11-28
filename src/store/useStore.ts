@@ -58,6 +58,8 @@ interface UIState {
   previewOpen: boolean;
   exportOpen: boolean;
   aiBusy: boolean;
+  /** When on, dragging anything on the canvas places it freely on the page. */
+  freeformMode: boolean;
 }
 
 interface Store extends UIState {
@@ -112,6 +114,7 @@ interface Store extends UIState {
 
   addElement: (type: ElementType, parentId?: string | null) => void;
   addElementObject: (el: WebElement, parentId?: string | null) => void;
+  addFreeformElement: (type: ElementType, left: number, top: number) => void;
   insertElement: (
     type: ElementType,
     targetId: string | null,
@@ -126,6 +129,13 @@ interface Store extends UIState {
   setName: (value: string) => void;
   setStyle: (key: string, value: string, target: Breakpoint | 'hover') => void;
   setStyleBulk: (style: Record<string, string>, target: Breakpoint | 'hover') => void;
+  pinElement: (
+    id: string,
+    target: Breakpoint | 'hover',
+    patch: Record<string, string>,
+    originalMargin?: string
+  ) => void;
+  unpinElement: (id: string, target: Breakpoint | 'hover') => void;
   setProp: (key: string, value: string) => void;
 
   addPage: () => void;
@@ -309,6 +319,35 @@ function currentPageOf(state: { current: Project | null; selectedPageId: string 
   return state.current.pages.find((p) => p.id === state.selectedPageId) ?? state.current.pages[0] ?? null;
 }
 
+const FREEFORM_WIDTH: Partial<Record<ElementType, number>> = {
+  section: 560,
+  container: 480,
+  flex: 480,
+  grid: 560,
+  columns: 480,
+  card: 320,
+  navbar: 640,
+  footer: 640,
+  form: 360,
+  video: 420,
+  gallery: 420,
+  image: 320,
+  divider: 320,
+  spacer: 320,
+  input: 320,
+  emailInput: 320,
+  textarea: 320,
+  select: 320,
+  slider: 320,
+  progress: 320,
+  modal: 280,
+  mail: 320,
+  tabs: 320,
+  accordion: 320,
+  customHtml: 320,
+  customCss: 320,
+};
+
 export const useStore = create<Store>((set, get) => ({
   ready: false,
   view: 'dashboard',
@@ -331,6 +370,7 @@ export const useStore = create<Store>((set, get) => ({
   previewOpen: false,
   exportOpen: false,
   aiBusy: false,
+  freeformMode: true,
 
   init: async () => {
     try {
@@ -672,6 +712,29 @@ export const useStore = create<Store>((set, get) => ({
     set({ selectedId: el.id });
   },
 
+  addFreeformElement: (type, left, top) => {
+    const state = get();
+    const page = currentPageOf(state);
+    if (!page) return;
+    const el = createElement(type);
+    const width = FREEFORM_WIDTH[type];
+    el.style = {
+      ...el.style,
+      position: 'absolute',
+      left: `${Math.round(left)}px`,
+      top: `${Math.round(top)}px`,
+      margin: '0',
+      'z-index': el.style['z-index'] || '5',
+      ...(width ? { width: `${width}px` } : {}),
+    };
+    get().commit((p) => {
+      const pg = p.pages.find((x) => x.id === page.id);
+      if (!pg) return;
+      pg.elements.push(el);
+    });
+    set({ selectedId: el.id });
+  },
+
   addElementObject: (element, parentId) => {
     const page = currentPageOf(get());
     if (!page) return;
@@ -828,6 +891,47 @@ export const useStore = create<Store>((set, get) => ({
         else bucket[k] = v;
       }
     }, { coalesceKey: `stylebulk:${selectedId}:${target}` });
+  },
+
+  pinElement: (id, target, patch, originalMargin) => {
+    const page = currentPageOf(get());
+    if (!page) return;
+    get().commit((p) => {
+      const pg = p.pages.find((x) => x.id === page.id);
+      if (!pg) return;
+      const found = findElement(pg.elements, id);
+      if (!found) return;
+      const bucket =
+        target === 'hover' ? found.el.hover : target === 'desktop' ? found.el.style : found.el.responsive[target];
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === '') delete bucket[k];
+        else bucket[k] = v;
+      }
+      if (originalMargin !== undefined) found.el.props.__freeformMargin = originalMargin;
+    });
+  },
+
+  unpinElement: (id, target) => {
+    const page = currentPageOf(get());
+    if (!page) return;
+    get().commit((p) => {
+      const pg = p.pages.find((x) => x.id === page.id);
+      if (!pg) return;
+      const found = findElement(pg.elements, id);
+      if (!found) return;
+      const bucket =
+        target === 'hover' ? found.el.hover : target === 'desktop' ? found.el.style : found.el.responsive[target];
+      for (const key of ['position', 'left', 'top', 'right', 'bottom']) delete bucket[key];
+      // A smaller breakpoint must actively override an inherited absolute
+      // position instead of deleting the mobile rule and inheriting it again.
+      if (target !== 'desktop' && target !== 'hover') bucket.position = 'static';
+      const originalMargin = found.el.props.__freeformMargin;
+      if (originalMargin !== undefined) {
+        if (originalMargin) bucket.margin = originalMargin;
+        else delete bucket.margin;
+        delete found.el.props.__freeformMargin;
+      }
+    });
   },
 
   setProp: (key, value) => {

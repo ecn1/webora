@@ -14,6 +14,7 @@ import {
   Link2,
   Lock,
   MousePointerClick,
+  Move,
   RotateCcw,
   Settings2,
   Sparkles,
@@ -25,6 +26,7 @@ import { useStore } from '../store/useStore';
 import type { Breakpoint, WebElement } from '../types';
 import { findElement } from '../lib/docEngine';
 import { bridge } from '../lib/bridge';
+import { readFreeformBox, readRotation } from '../lib/freeform';
 import { cn, slugify } from '../lib/utils';
 import { Button, Field, Input, Segmented, Select, Textarea, Toggle } from '../components/ui';
 import { elementIcon, elementLabel } from './elementIcons';
@@ -213,6 +215,9 @@ function ElementInspector({ el, pageId }: { el: WebElement; pageId: string }) {
   const addAssets = useStore((s) => s.addAssets);
   const toast = useStore((s) => s.toast);
   const current = useStore((s) => s.current);
+  const freeformMode = useStore((s) => s.freeformMode);
+  const pinElement = useStore((s) => s.pinElement);
+  const unpinElement = useStore((s) => s.unpinElement);
 
   const [tab, setTab] = useState<'design' | 'content' | 'advanced'>('design');
   const [busyAsset, setBusyAsset] = useState(false);
@@ -230,6 +235,58 @@ function ElementInspector({ el, pageId }: { el: WebElement; pageId: string }) {
   const styleValue = (key: string) => bucket[key] ?? '';
   const inherited = (key: string) => (device === 'desktop' ? '' : effective[key] ?? '');
   const writeStyle = (key: string, value: string) => setStyle(key, value, device as Target);
+
+  const isPinned = effective.position === 'absolute';
+  const currentAngle = readRotation(effective);
+  const numeric = (key: string) => {
+    const parsed = parseFloat(styleValue(key));
+    return Number.isFinite(parsed) ? String(Math.round(parsed * 100) / 100) : '';
+  };
+  const inheritedNumeric = (key: string) => {
+    const parsed = parseFloat(inherited(key));
+    return Number.isFinite(parsed) ? String(Math.round(parsed * 100) / 100) : '';
+  };
+  const writePx = (key: string, value: string) => writeStyle(key, value === '' ? '' : `${value}px`);
+  const writeAngle = (value: string) => {
+    if (/^\s*rotate(?:3d)?\([^)]*\)\s*$/i.test(effective.transform || '')) writeStyle('transform', 'none');
+    writeStyle('rotate', value === '' ? '' : `${value}deg`);
+  };
+
+  const pinToCanvas = () => {
+    const box = readFreeformBox(el.id);
+    if (!box) {
+      toast('Open this page on the canvas, then pin it', 'info');
+      return;
+    }
+    const originalMargin = effective.margin || box.margin;
+    pinElement(
+      el.id,
+      device as Target,
+      {
+        position: 'absolute',
+        left: `${Math.round(box.left)}px`,
+        top: `${Math.round(box.top)}px`,
+        right: '',
+        bottom: '',
+        width: `${Math.round(box.width)}px`,
+        margin: '0',
+        'z-index': effective['z-index'] || '5',
+      },
+      originalMargin
+    );
+    toast('Pinned to canvas — drag it anywhere', 'success');
+  };
+
+  const unpinFromCanvas = () => {
+    unpinElement(el.id, device as Target);
+    toast('Returned to normal flow', 'info');
+  };
+
+  const centerOnParent = () => {
+    const box = readFreeformBox(el.id);
+    if (!box) return;
+    writeStyle('left', `${Math.round((box.parentWidth - box.width) / 2 - box.marginLeft)}px`);
+  };
 
   const copyEffective = () => {
     setStyleBulk({ ...effective }, device as Target);
@@ -367,6 +424,104 @@ function ElementInspector({ el, pageId }: { el: WebElement; pageId: string }) {
 
         {tab === 'design' ? (
           <div className="space-y-1 p-3">
+            <Section title="Freeform" defaultOpen>
+              <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
+                <span className="flex items-center gap-1.5 text-[11.5px] text-[#b9b9ce]">
+                  <Move size={12} className="text-accent-soft" />
+                  Pin to canvas
+                </span>
+                <Toggle
+                  checked={isPinned}
+                  onChange={(value) => (value ? pinToCanvas() : unpinFromCanvas())}
+                />
+              </div>
+
+              {isPinned ? (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <NumberField
+                      label="X"
+                      value={numeric('left')}
+                      placeholder={inheritedNumeric('left') || 'auto'}
+                      onChange={(value) => writePx('left', value)}
+                      suffix="px"
+                    />
+                    <NumberField
+                      label="Y"
+                      value={numeric('top')}
+                      placeholder={inheritedNumeric('top') || 'auto'}
+                      onChange={(value) => writePx('top', value)}
+                      suffix="px"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <NumberField
+                      label="Width"
+                      value={numeric('width')}
+                      placeholder={inheritedNumeric('width') || 'auto'}
+                      onChange={(value) => writePx('width', value)}
+                      suffix="px"
+                      min={1}
+                    />
+                    <NumberField
+                      label="Height"
+                      value={numeric('height')}
+                      placeholder={inheritedNumeric('height') || 'auto'}
+                      onChange={(value) => writePx('height', value)}
+                      suffix="px"
+                      min={1}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <NumberField
+                      label="Angle"
+                      value={numeric('rotate')}
+                      placeholder={
+                        inheritedNumeric('rotate') ||
+                        (currentAngle ? String(Math.round(currentAngle)) : '0')
+                      }
+                      onChange={writeAngle}
+                      suffix="°"
+                    />
+                    <NumberField
+                      label="Layer"
+                      value={numeric('z-index')}
+                      placeholder={inheritedNumeric('z-index') || 'auto'}
+                      onChange={(value) => writeStyle('z-index', value)}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <MiniButton onClick={centerOnParent}>Center X</MiniButton>
+                    <MiniButton onClick={() => writeAngle('0')}>Reset angle</MiniButton>
+                    <MiniButton onClick={() => writeStyle('z-index', '100')}>Front</MiniButton>
+                    <MiniButton onClick={() => writeStyle('z-index', '1')}>Back</MiniButton>
+                  </div>
+                  <p className="text-[10px] leading-relaxed text-[#5f5f78]">
+                    X and Y are relative to the parent. Values save per device. Drag on the canvas, or hold Alt
+                    while dragging to bypass grid snapping.
+                  </p>
+                  <button
+                    onClick={unpinFromCanvas}
+                    className="flex items-center gap-1 text-[10.5px] font-medium text-[#8f8fa8] transition hover:text-white"
+                  >
+                    <RotateCcw size={10} /> Return to normal flow
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="text-[10px] leading-relaxed text-[#5f5f78]">
+                    {freeformMode
+                      ? 'Drag any element on the canvas to place it freely.'
+                      : 'Turn on Freeform in the toolbar, then drag any element anywhere.'}{' '}
+                    Or pin it here to type exact coordinates and rotate it.
+                  </p>
+                  <Button variant="secondary" size="sm" icon={Move} onClick={pinToCanvas} className="w-full">
+                    Pin to canvas
+                  </Button>
+                </>
+              )}
+            </Section>
+
             <Section title="Layout" defaultOpen>
               <div className="grid grid-cols-2 gap-2">
                 <StyleSelect
@@ -1451,6 +1606,56 @@ function IconAction({
   );
 }
 
+function NumberField({
+  label,
+  value,
+  placeholder,
+  onChange,
+  suffix,
+  min,
+  step = 1,
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  onChange: (value: string) => void;
+  suffix?: string;
+  min?: number;
+  step?: number;
+}) {
+  return (
+    <Field label={label}>
+      <div className="relative">
+        <input
+          type="number"
+          value={value}
+          placeholder={placeholder}
+          min={min}
+          step={step}
+          onChange={(event) => onChange(event.target.value)}
+          className="input h-8 px-2 py-0 pr-7 text-[11.5px]"
+        />
+        {suffix ? (
+          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-[#5f5f78]">
+            {suffix}
+          </span>
+        ) : null}
+      </div>
+    </Field>
+  );
+}
+
+function MiniButton({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="rounded-md border border-white/[0.08] px-2 py-1 text-[10px] font-medium text-[#8f8fa8] transition hover:border-white/20 hover:text-white"
+    >
+      {children}
+    </button>
+  );
+}
+
 function StyleInput({
   label,
   value,
@@ -1461,8 +1666,7 @@ function StyleInput({
   value: string;
   placeholder?: string;
   onChange: (value: string) => void;
-}) {
-  return (
+}) {  return (
     <Field label={label}>
       <input
         value={value}

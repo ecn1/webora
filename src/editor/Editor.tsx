@@ -6,6 +6,7 @@ import {
   Eye,
   Loader2,
   Monitor,
+  Move,
   Redo2,
   Save,
   Smartphone,
@@ -43,6 +44,7 @@ export function Editor() {
   const codeOpen = useStore((s) => s.codeOpen);
   const previewOpen = useStore((s) => s.previewOpen);
   const exportOpen = useStore((s) => s.exportOpen);
+  const freeformMode = useStore((s) => s.freeformMode);
 
   const setView = useStore((s) => s.setView);
   const setDevice = useStore((s) => s.setDevice);
@@ -109,6 +111,42 @@ export function Editor() {
       if (typing) return;
       const state = useStore.getState();
       if (!state.current) return;
+
+      if (
+        !mod &&
+        !event.altKey &&
+        state.selectedId &&
+        ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
+      ) {
+        const selected = selectedElementOf(state);
+        if (selected) {
+          const effective =
+            state.device === 'desktop'
+              ? selected.style
+              : {
+                  ...selected.style,
+                  ...selected.responsive.tablet,
+                  ...(state.device === 'mobile' ? selected.responsive.mobile : {}),
+                };
+          const leftRaw = effective.left || '';
+          const topRaw = effective.top || '';
+          if (
+            effective.position === 'absolute' &&
+            /^-?[\d.]+px$/.test(leftRaw) &&
+            /^-?[\d.]+px$/.test(topRaw)
+          ) {
+            event.preventDefault();
+            const step = event.shiftKey ? 10 : 1;
+            const left = parseFloat(leftRaw) || 0;
+            const top = parseFloat(topRaw) || 0;
+            if (event.key === 'ArrowLeft') state.setStyle('left', `${left - step}px`, state.device);
+            if (event.key === 'ArrowRight') state.setStyle('left', `${left + step}px`, state.device);
+            if (event.key === 'ArrowUp') state.setStyle('top', `${top - step}px`, state.device);
+            if (event.key === 'ArrowDown') state.setStyle('top', `${top + step}px`, state.device);
+            return;
+          }
+        }
+      }
 
       if (mod && key === 'd') {
         event.preventDefault();
@@ -257,6 +295,22 @@ export function Editor() {
             </option>
           ))}
         </select>
+
+        <span className="mx-1 h-5 w-px bg-white/[0.08]" />
+
+        <button
+          onClick={() => setUI({ freeformMode: !freeformMode })}
+          className={cn(
+            'flex h-7 items-center gap-1.5 rounded-lg border px-2 text-[10.5px] font-medium transition',
+            freeformMode
+              ? 'border-accent/40 bg-accent/15 text-[#d8ccff]'
+              : 'border-white/10 text-[#8f8fa8] hover:border-white/20 hover:text-white'
+          )}
+          title="Freeform canvas — drag any element anywhere, type coordinates, and rotate to any angle"
+        >
+          <Move size={12} />
+          <span className="hidden xl:inline">Freeform</span>
+        </button>
 
         <div className="ml-auto flex items-center gap-1.5">
           <button

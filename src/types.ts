@@ -51,6 +51,7 @@ export interface WebElement {
     mobile: Record<string, string>;
   };
   children: WebElement[];
+  __freeformMargin?: string;
 }
 
 export interface Page {

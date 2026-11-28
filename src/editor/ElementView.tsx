@@ -12,20 +12,24 @@ export interface CanvasContextValue {
   device: Breakpoint;
   editingId: string | null;
   dropTarget: CanvasSelection | null;
+  freeformMode: boolean;
   select: (id: string | null) => void;
   beginEdit: (id: string) => void;
   commitEdit: (id: string, text: string) => void;
   cancelEdit: () => void;
+  beginFreeformDrag: (id: string, event: React.PointerEvent) => void;
 }
 
 export const CanvasContext = createContext<CanvasContextValue>({
   device: 'desktop',
   editingId: null,
   dropTarget: null,
+  freeformMode: false,
   select: () => {},
   beginEdit: () => {},
   commitEdit: () => {},
   cancelEdit: () => {},
+  beginFreeformDrag: () => {},
 });
 
 export function mergedStyle(el: WebElement, device: Breakpoint): Record<string, string> {
@@ -58,6 +62,17 @@ export function ElementView({ el }: { el: WebElement }) {
     event.stopPropagation();
     event.preventDefault();
     ctx.beginEdit(el.id);
+  };
+
+  const handlePointerDown = (event: React.PointerEvent) => {
+    if (!ctx.freeformMode || editing || event.button !== 0) return;
+    // The second click of a double-click belongs to inline text editing.
+    if (event.detail > 1) return;
+    const target = event.target as HTMLElement;
+    if (target !== event.currentTarget && target.closest('button, input, textarea, select, option')) return;
+    event.stopPropagation();
+    ctx.select(el.id);
+    ctx.beginFreeformDrag(el.id, event);
   };
 
   const editProps: React.HTMLAttributes<HTMLElement> = editing
@@ -93,10 +108,12 @@ export function ElementView({ el }: { el: WebElement }) {
     className,
     'data-el-id': el.id,
     'data-el-type': el.type,
+    'data-freeform': style.position === 'absolute' || style.position === 'fixed' ? 'true' : undefined,
     'data-drop': drop,
     style: toReactStyle(style),
     onClick: select,
     onDoubleClick: handleDoubleClick,
+    ...(ctx.freeformMode && !editing ? { onPointerDown: handlePointerDown } : {}),
     ...editProps,
   } as unknown as React.HTMLAttributes<HTMLElement> & Record<string, unknown>;
 

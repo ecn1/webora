@@ -11,16 +11,19 @@ import {
   GripHorizontal,
   MousePointerClick,
   Move,
+  RotateCw,
   Trash2,
   Type,
 } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import type { Breakpoint, ElementType, WebElement } from '../types';
 import { CONTAINER_TYPES, TEXT_TYPES, flattenElements } from '../lib/docEngine';
+import { readFreeformBox, readRotation } from '../lib/freeform';
 import { cn } from '../lib/utils';
 import {
   CanvasContext,
   ElementView,
+  mergedStyle,
   type CanvasSelection,
 } from './ElementView';
 
@@ -64,13 +67,16 @@ export function Canvas() {
   const zoom = useStore((s) => s.zoom);
   const showGrid = useStore((s) => s.settings.showGrid);
   const gridSize = useStore((s) => s.settings.gridSize);
+  const freeformMode = useStore((s) => s.freeformMode);
 
   const select = useStore((s) => s.selectElement);
   const insertElement = useStore((s) => s.insertElement);
+  const addFreeformElement = useStore((s) => s.addFreeformElement);
   const moveElement = useStore((s) => s.moveElement);
   const setContent = useStore((s) => s.setContent);
   const deleteSelected = useStore((s) => s.deleteSelected);
   const duplicateSelected = useStore((s) => s.duplicateSelected);
+  const setStyle = useStore((s) => s.setStyle);
   const setStyleBulk = useStore((s) => s.setStyleBulk);
 
   const page = current?.pages.find((p) => p.id === pageId) ?? current?.pages[0] ?? null;
@@ -86,6 +92,9 @@ export function Canvas() {
   const [moving, setMoving] = useState<{ id: string; name: string } | null>(null);
   const [libraryHover, setLibraryHover] = useState(false);
   const [fitScale, setFitScale] = useState(1);
+  const [freeformHeight, setFreeformHeight] = useState(560);
+  const [gestureId, setGestureId] = useState<string | null>(null);
+  const [rotateAngle, setRotateAngle] = useState<number | null>(null);
 
   const deviceWidth = DEVICE_WIDTH[device];
   const totalScale = fitScale * (zoom || 1);
@@ -122,7 +131,29 @@ export function Canvas() {
     };
     setSelectionRect(rectFor(selectedId));
     setDropRect(rectFor(dropTarget?.id ?? null));
-  }, [selectedId, dropTarget, totalScale]);
+
+    if (freeformMode) {
+      const site = contentRef.current;
+      if (site) {
+        const hasFreeformElement = !!site.querySelector('[data-freeform="true"]');
+        if (hasFreeformElement) {
+          const siteRect = site.getBoundingClientRect();
+          let bottom = 0;
+          site.querySelectorAll<HTMLElement>('[data-el-id]').forEach((node) => {
+            const r = node.getBoundingClientRect();
+            if (r.width < 1 && r.height < 1) return;
+            bottom = Math.max(bottom, (r.bottom - siteRect.top) / scale);
+          });
+          const next = Math.max(560, Math.ceil(bottom + 120));
+          setFreeformHeight((prev) => (Math.abs(prev - next) > 1 ? next : prev));
+        } else {
+          setFreeformHeight((prev) => (prev === 560 ? prev : 560));
+        }
+      }
+    } else {
+      setFreeformHeight((prev) => (prev === 560 ? prev : 560));
+    }
+  }, [selectedId, dropTarget, totalScale, freeformMode]);
 
   // Shrink the canvas to fit the workspace, never enlarge it. The element keeps
   // its true layout width, so desktop media queries use a real desktop viewport.
@@ -200,17 +231,90 @@ export function Canvas() {
 
   const cancelEdit = useCallback(() => setEditingId(null), []);
 
+  /* --------------------------- freeform dragging -------------------------- */
+
+  const beginFreeformDrag = useCallback(
+    (id: string, event: React.PointerEvent) => {
+      if (event.button !== 0) return;
+      const item = flat.find((entry) => entry.el.id === id);
+      const node = frameRef.current?.querySelector<HTMLElement>(`[data-el-id="${CSS.escape(id)}"]`);
+      if (!item || !node) return;
+      const box = readFreeformBox(id);
+      if (!box) return;
+
+      event.stopPropagation();
+      select(id);
+      setGestureId(id);
+
+      const style = mergedStyle(item.el, device);
+      const absolute = style.position === 'absolute';
+      const readPx = (value: string | undefined) => {
+        const raw = (value ?? '').trim();
+        if (!/^-?[\d.]+px$/.test(raw)) return null;
+        const parsed = parseFloat(raw);
+        return Number.isFinite(parsed) ? parsed : null;
+      };
+      const startLeft = absolute ? readPx(style.left) ?? box.left : box.left;
+      const startTop = absolute ? readPx(style.top) ?? box.top : box.top;
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const scale = totalScale || 1;
+      let pinned = absolute;
+      let moved = false;
+
+      const onMove = (e: PointerEvent) => {
+        if (!moved) {
+          if (Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY) < 3) return;
+          moved = true;
+        }
+        let left = startLeft + (e.clientX - startX) / scale;
+        let top = startTop + (e.clientY - startY) / scale;
+        if (showGrid && !e.altKey) {
+          left = Math.round(left / gridSize) * gridSize;
+          top = Math.round(top / gridSize) * gridSize;
+        }
+        const patch: Record<string, string> = {
+          left: `${Math.round(left)}px`,
+          top: `${Math.round(top)}px`,
+          right: '',
+          bottom: '',
+        };
+        if (!pinned) {
+          pinned = true;
+          patch.position = 'absolute';
+          patch.width = `${Math.round(box.width)}px`;
+          if (!style['z-index']) patch['z-index'] = '5';
+        }
+        setStyleBulk(patch, device);
+      };
+
+      const finish = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        setGestureId(null);
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+    },
+    [flat, device, select, setStyleBulk, totalScale, showGrid, gridSize]
+  );
+
   const ctxValue = useMemo(
     () => ({
       device,
       editingId,
       dropTarget,
+      freeformMode,
       select,
       beginEdit,
       commitEdit,
       cancelEdit,
+      beginFreeformDrag,
     }),
-    [device, editingId, dropTarget, select, beginEdit, commitEdit, cancelEdit]
+    [device, editingId, dropTarget, freeformMode, select, beginEdit, commitEdit, cancelEdit, beginFreeformDrag]
   );
 
   /* ---------------------------- hover stylesheet -------------------------- */
@@ -235,6 +339,10 @@ export function Canvas() {
     if (!types.includes(DRAG_MIME)) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
+    if (freeformMode) {
+      setDropTarget(null);
+      return;
+    }
     const node = (event.target as HTMLElement).closest('[data-el-id]') as HTMLElement | null;
     if (!node || !node.dataset.elId) {
       setDropTarget(null);
@@ -254,8 +362,21 @@ export function Canvas() {
     const type = event.dataTransfer.getData(DRAG_MIME) as ElementType;
     setLibraryHover(false);
     if (!type) return;
-    const target = dropTarget;
     setDropTarget(null);
+    if (freeformMode) {
+      const site = contentRef.current;
+      if (site) {
+        const rect = site.getBoundingClientRect();
+        const scale = site.offsetWidth > 0 ? rect.width / site.offsetWidth : 1;
+        addFreeformElement(
+          type,
+          (event.clientX - rect.left) / scale,
+          (event.clientY - rect.top) / scale
+        );
+        return;
+      }
+    }
+    const target = dropTarget;
     insertElement(type, target?.id ?? null, target?.position ?? 'inside');
   };
 
@@ -271,6 +392,10 @@ export function Canvas() {
     if (!selected) return;
     event.preventDefault();
     event.stopPropagation();
+    if (freeformMode) {
+      beginFreeformDrag(selected.id, event);
+      return;
+    }
     const id = selected.id;
     const name = selected.name;
     setMoving({ id, name });
@@ -329,6 +454,46 @@ export function Canvas() {
     window.addEventListener('pointerup', onUp);
   };
 
+  /* ------------------------------- rotating ------------------------------- */
+
+  const startRotate = (event: React.PointerEvent) => {
+    if (!selected) return;
+    const node = frameRef.current?.querySelector<HTMLElement>(`[data-el-id="${CSS.escape(selected.id)}"]`);
+    if (!node) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = node.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const startPointer = (Math.atan2(event.clientY - cy, event.clientX - cx) * 180) / Math.PI;
+    const currentStyle = mergedStyle(selected, device);
+    const initial = readRotation(currentStyle);
+    const simpleTransform = /^\s*rotate(?:3d)?\([^)]*\)\s*$/i.test(currentStyle.transform || '');
+    setGestureId(selected.id);
+    setRotateAngle(initial);
+
+    const onMove = (e: PointerEvent) => {
+      const pointer = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
+      let next = initial + (pointer - startPointer);
+      if (e.shiftKey) next = Math.round(next / 15) * 15;
+      next = Math.round(next);
+      next = (((next + 180) % 360) + 360) % 360 - 180;
+      setRotateAngle(next);
+      if (simpleTransform) setStyle('transform', '', device);
+      setStyle('rotate', `${next}deg`, device);
+    };
+    const finish = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      setGestureId(null);
+      setRotateAngle(null);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+  };
+
   /* --------------------------------- render ------------------------------- */
 
   if (!current || !page) {
@@ -340,6 +505,11 @@ export function Canvas() {
   }
 
   const isTextSelected = selected ? TEXT_TYPES.includes(selected.type) : false;
+  const selectedStyle = selected ? mergedStyle(selected, device) : {};
+  const selectedPinned = selectedStyle.position === 'absolute';
+  const selectedAngle = selected ? readRotation(selectedStyle) : 0;
+  const selectedLeft = /^-?[\d.]+px$/.test(selectedStyle.left || '') ? parseFloat(selectedStyle.left) : null;
+  const selectedTop = /^-?[\d.]+px$/.test(selectedStyle.top || '') ? parseFloat(selectedStyle.top) : null;
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[#08080e]">
@@ -391,8 +561,16 @@ export function Canvas() {
 
                 <div
                   ref={contentRef}
-                  className="webora-site relative min-h-[560px]"
-                  style={{ background: '#0a0a12', color: '#e8e8f2' }}
+                  className={cn(
+                    'webora-site relative min-h-[560px]',
+                    freeformMode && 'freeform',
+                    gestureId && 'freeform-busy'
+                  )}
+                  style={{
+                    background: '#0a0a12',
+                    color: '#e8e8f2',
+                    minHeight: freeformMode ? freeformHeight : undefined,
+                  }}
                   onClick={() => {
                     if (!editingId) select(null);
                   }}
@@ -494,9 +672,38 @@ export function Canvas() {
                     </button>
                   </div>
 
+                  {freeformMode ? (
+                    <div className="pointer-events-none absolute -top-[38px] left-1/2 flex -translate-x-1/2 flex-col items-center">
+                      <button
+                        onPointerDown={startRotate}
+                        className="pointer-events-auto flex h-5 w-5 cursor-grab items-center justify-center rounded-full border border-white/70 bg-accent text-white shadow-lg active:cursor-grabbing"
+                        title="Drag to rotate freely. Hold Shift to snap to 15°."
+                      >
+                        <RotateCw size={10} />
+                      </button>
+                      <span className="h-[10px] w-px bg-accent" />
+                    </div>
+                  ) : null}
+
+                  {rotateAngle !== null ? (
+                    <span className="pointer-events-none absolute -top-[64px] left-1/2 -translate-x-1/2 rounded bg-accent px-1.5 py-0.5 font-mono text-[9px] leading-none text-white shadow-lg">
+                      {rotateAngle}°
+                    </span>
+                  ) : selectedAngle ? (
+                    <span className="pointer-events-none absolute -top-[19px] right-0 rounded bg-[#171726] px-1 py-0.5 font-mono text-[8.5px] leading-none text-[#c9baff]">
+                      {Math.round(selectedAngle)}°
+                    </span>
+                  ) : null}
+
                   <span className="absolute -bottom-[18px] left-0 rounded bg-accent px-1 py-0.5 font-mono text-[8.5px] leading-none text-white">
                     {Math.round(selectionRect.width)} × {Math.round(selectionRect.height)}
                   </span>
+
+                  {selectedPinned && selectedLeft !== null && selectedTop !== null ? (
+                    <span className="absolute -bottom-[18px] right-0 rounded bg-[#171726] px-1 py-0.5 font-mono text-[8.5px] leading-none text-[#b9b9ce]">
+                      x {Math.round(selectedLeft)} · y {Math.round(selectedTop)}
+                    </span>
+                  ) : null}
 
                   <button
                     onPointerDown={(e) => startResize(e, 'x')}
@@ -559,6 +766,7 @@ function CanvasStatusBar({ count }: { count: number }) {
   const device = useStore((s) => s.device);
   const zoom = useStore((s) => s.zoom);
   const setZoom = useStore((s) => s.setZoom);
+  const freeformMode = useStore((s) => s.freeformMode);
 
   return (
     <div className="relative z-10 flex h-9 shrink-0 items-center gap-3 border-t border-white/[0.06] bg-[#0a0a11] px-4 text-[10.5px] text-[#5f5f78]">
@@ -567,6 +775,15 @@ function CanvasStatusBar({ count }: { count: number }) {
       </span>
       <span className="h-3 w-px bg-white/[0.08]" />
       <span className="uppercase tracking-[0.1em]">{device}</span>
+      {freeformMode ? (
+        <>
+          <span className="h-3 w-px bg-white/[0.08]" />
+          <span className="flex items-center gap-1 text-[#9a8bd0]">
+            Freeform
+            <span className="hidden text-[#4f4f66] lg:inline">· drag to move · Alt bypasses grid</span>
+          </span>
+        </>
+      ) : null}
       <div className="ml-auto flex items-center gap-1">
         {[0.5, 0.75, 1, 1.25].map((value) => (
           <button

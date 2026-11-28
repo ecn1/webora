@@ -172,6 +172,19 @@
   cursor: inherit;
 }
 
+/* Freeform canvas: grab anything and place it anywhere. */
+.webora-site.freeform .canvas-el {
+  cursor: move;
+}
+.webora-site.freeform .canvas-el[contenteditable='true'] {
+  cursor: text;
+}
+.webora-site.freeform-busy,
+.webora-site.freeform-busy * {
+  user-select: none !important;
+  touch-action: none;
+}
+
 @keyframes wb-fade-up {
   from {
     opacity: 0;

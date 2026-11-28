@@ -33,7 +33,7 @@ body { margin: 0; padding: 0; background: #0a0a12; color: #e8e8f2; font-family: 
 a { color: #9b82ff; }
 img { max-width: 100%; }
 button { font-family: inherit; }
-.w-site { overflow-x: hidden; }
+.w-site { position: relative; min-height: 100vh; overflow-x: hidden; }
 .w-field { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .w-field-label { font-size: 12px; font-weight: 600; color: #a9a9c0; letter-spacing: 0.01em; }
 .w-form-status { border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.5; }
