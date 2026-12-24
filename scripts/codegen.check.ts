@@ -16,6 +16,28 @@ import {
 } from '../src/lib/ai';
 import { TEMPLATES } from '../src/lib/templates';
 import { flattenElements } from '../src/lib/docEngine';
+import {
+  ANIMATION_PRESETS,
+  animationAttrs,
+  animationCssForElement,
+  animationKeyframesCss,
+  collectAnimationPresets,
+  generateAnimationObserverJs,
+  normalizeAnimation,
+} from '../src/lib/animation';
+import {
+  COLOR_PALETTES,
+  FONT_STACKS,
+  STYLE_GROUPS,
+  buildGradientCss,
+  customFontFaceCss,
+  fontFamilyForAsset,
+  isFontAsset,
+  parseGradientCss,
+  validatePickedAsset,
+} from '../src/lib/styling';
+import { LAYOUT_PRESETS, SPACING_SCALE } from '../src/lib/layout';
+import { clearAssetReferences, countAssetReferences, rewriteAssetReference } from '../src/lib/assets';
 
 let passed = 0;
 function ok(name: string, fn: () => void) {
@@ -456,6 +478,166 @@ ok('project chat history is preserved through shape recovery', () => {
   });
   assert.equal(recovered?.aiChat?.length, 1);
   assert.equal(recovered?.aiChat?.[0].kind, 'result');
+});
+
+console.log('\nPhase 2 · Animation');
+ok('animation presets normalize safely', () => {
+  assert.ok(ANIMATION_PRESETS.length >= 18);
+  assert.equal(normalizeAnimation(null), undefined);
+  assert.equal(normalizeAnimation({ preset: 'none' }), undefined);
+  const spec = normalizeAnimation({ preset: 'fade-up', trigger: 'scroll', duration: 99999, distance: -50 });
+  assert.equal(spec?.preset, 'fade-up');
+  assert.equal(spec?.trigger, 'scroll');
+  assert.equal(spec?.duration, 5000);
+  assert.equal(spec?.distance, 0);
+});
+ok('animation CSS emits keyframes, vars and reduced-motion guard', () => {
+  const node = createElement('heading', { content: 'Animated' });
+  node.animation = {
+    preset: 'slide-up',
+    trigger: 'scroll',
+    duration: 450,
+    delay: 100,
+    easing: 'ease-out',
+    iteration: 'once',
+    direction: 'normal',
+    distance: 36,
+  };
+  const css = animationCssForElement(node, `we-${node.id}`);
+  assert.match(animationKeyframesCss(collectAnimationPresets([node])), /@keyframes w-anim-slide-up/);
+  assert.match(css.base, /data-w-animate="scroll"/);
+  assert.match(css.scroll, /--w-anim-distance: 36px/);
+  assert.match(css.scroll, /prefers-reduced-motion: reduce/);
+  assert.equal(animationAttrs(node)['data-w-animate'], 'scroll');
+});
+ok('hover and load animations produce valid rules', () => {
+  const hover = createElement('button', { content: 'Go' });
+  hover.animation = { ...normalizeAnimation({ preset: 'pulse' })!, trigger: 'hover' };
+  const load = createElement('text', { content: 'Hi' });
+  load.animation = { ...normalizeAnimation({ preset: 'fade-in' })!, preset: 'fade', trigger: 'load' };
+  assert.match(animationCssForElement(hover, 'we-hover').hover, /:hover/);
+  assert.match(animationCssForElement(load, 'we-load').base, /w-anim-fade/);
+});
+ok('animation observer runtime is syntactically valid', () => {
+  const js = generateAnimationObserverJs();
+  new Function(js);
+  assert.match(js, /IntersectionObserver/);
+  assert.match(js, /w-animate-in/);
+});
+ok('exported pages include keyframes, animation attrs and observer', () => {
+  const ap = createProject('Motion');
+  const heading = createElement('heading', { content: 'Hello motion' });
+  heading.animation = { ...normalizeAnimation({ preset: 'fade-up' })!, trigger: 'scroll' };
+  ap.pages[0].elements = [heading];
+  const files = generateExport(ap, {});
+  const css = files.find((f) => f.path === 'css/style.css')!.content;
+  const html = files.find((f) => f.path === 'index.html')!.content;
+  const js = files.find((f) => f.path === 'js/script.js')!.content;
+  assert.match(css, /@keyframes w-anim-fade-up/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+  assert.match(html, /data-w-animate="scroll"/);
+  assert.match(js, /IntersectionObserver/);
+  new Function(js);
+});
+
+console.log('\nPhase 2 · Styling & typography');
+ok('gradient builder and parser round-trip', () => {
+  const spec = {
+    kind: 'linear' as const,
+    angle: 135,
+    stops: [
+      { color: '#7c5cff', position: 0 },
+      { color: '#22d3ee', position: 100 },
+    ],
+  };
+  const css = buildGradientCss(spec);
+  const parsed = parseGradientCss(css);
+  assert.equal(parsed?.kind, 'linear');
+  assert.equal(parsed?.angle, 135);
+  assert.equal(parsed?.stops.length, 2);
+  assert.equal(parsed?.stops[1].color, '#22d3ee');
+});
+ok('font stacks, weights and palettes are available', () => {
+  assert.ok(FONT_STACKS.length >= 8);
+  assert.ok(COLOR_PALETTES.length >= 4);
+  assert.ok(STYLE_GROUPS.typography.includes('letter-spacing'));
+  assert.ok(STYLE_GROUPS.border.includes('border-radius'));
+});
+ok('uploaded font emits @font-face and exports into assets/', () => {
+  const fp = createProject('Fonts');
+  const dataUrl = 'data:font/woff2;base64,AAAA';
+  fp.assets.push({ id: 'a1', name: 'BrandGrotesk.woff2', type: 'font/woff2', dataUrl, size: 4, createdAt: 1 });
+  const heading = createElement('heading', { content: 'Branded' });
+  heading.style['font-family'] = fontFamilyForAsset(fp.assets[0]);
+  fp.pages[0].elements = [heading];
+  assert.equal(isFontAsset(fp.assets[0]), true);
+  assert.match(customFontFaceCss(fp.assets), /@font-face/);
+  assert.match(customFontFaceCss(fp.assets), /BrandGrotesk/);
+  const files = generateExport(fp, { includeAssets: true });
+  const css = files.find((f) => f.path === 'css/style.css')!.content;
+  assert.match(css, /assets\/BrandGrotesk\.woff2/);
+  assert.doesNotMatch(css, /data:font\/woff2;base64/);
+  assert.ok(files.some((f) => f.path === 'assets/BrandGrotesk.woff2'));
+});
+ok('asset validation rejects unsupported types and oversized files', () => {
+  const okFile = { name: 'logo.png', type: 'image/png', dataUrl: 'data:image/png;base64,AA==', size: 1024 };
+  assert.equal(validatePickedAsset(okFile), null);
+  assert.match(validatePickedAsset({ ...okFile, name: 'script.exe', type: 'application/octet-stream' }) ?? '', /Unsupported/);
+  assert.match(validatePickedAsset({ ...okFile, size: 20 * 1024 * 1024 }) ?? '', /15 MB/);
+  assert.match(validatePickedAsset({ ...okFile, name: 'font.woff2', type: 'font/woff2', size: 9 * 1024 * 1024 }) ?? '', /8 MB/);
+});
+
+console.log('\nPhase 2 · Layout');
+ok('layout presets cover flex, grid and structure with spacing scale', () => {
+  assert.ok(LAYOUT_PRESETS.length >= 10);
+  assert.ok(LAYOUT_PRESETS.some((p) => p.group === 'Flex'));
+  assert.ok(LAYOUT_PRESETS.some((p) => p.group === 'Grid'));
+  assert.ok(LAYOUT_PRESETS.some((p) => p.group === 'Structure' && p.mobile));
+  assert.ok(SPACING_SCALE.length >= 8);
+});
+
+console.log('\nPhase 2 · Asset library');
+ok('reference counting, replacement and deletion keep documents consistent', () => {
+  const rp = createProject('Refs');
+  const img = createElement('image', { content: '' });
+  const url = 'data:image/png;base64,OLD';
+  img.props.src = url;
+  rp.pages[0].elements = [img];
+  assert.equal(countAssetReferences(rp, url), 1);
+  assert.equal(rewriteAssetReference(rp, url, 'data:image/png;base64,NEW'), 1);
+  assert.equal(img.props.src, 'data:image/png;base64,NEW');
+  assert.equal(countAssetReferences(rp, url), 0);
+  assert.equal(clearAssetReferences(rp, 'data:image/png;base64,NEW'), 1);
+  assert.equal(img.props.src, undefined);
+});
+ok('project shape preserves palettes and asset folders', () => {
+  const shaped = ensureProjectShape({
+    ...proj,
+    palettes: [{ id: 'pal1', name: 'Brand', colors: ['#111111', '#7c5cff'] }],
+    assets: [{ id: 'a1', name: 'hero.png', type: 'image/png', dataUrl: 'data:image/png;base64,AA==', size: 4, createdAt: 1, folder: 'Hero' }],
+  });
+  assert.equal(shaped?.palettes?.length, 1);
+  assert.equal(shaped?.assets[0].folder, 'Hero');
+});
+
+console.log('\nPhase 2 · Professional templates');
+ok('library has searchable tags, responsive overrides and animations', () => {
+  assert.ok(TEMPLATES.length >= 15);
+  for (const meta of TEMPLATES) {
+    assert.ok(meta.tags && meta.tags.length >= 3, `template ${meta.id} has tags`);
+    assert.ok(meta.accent, `template ${meta.id} has accent`);
+    const built = meta.build();
+    assert.ok(built.pages.length >= 1, `template ${meta.id} has pages`);
+    const flat = flattenElements(built.pages[0].elements);
+    assert.ok(flat.some((x) => Object.keys(x.el.responsive.mobile).length > 0), `template ${meta.id} has mobile rules`);
+    assert.ok(flat.some((x) => !!normalizeAnimation(x.el.animation)), `template ${meta.id} has animations`);
+  }
+});
+ok('multi-page templates export distinct HTML files', () => {
+  const multi = TEMPLATES.filter((t) => t.build().pages.length > 1);
+  assert.ok(multi.length >= 2);
+  const files = generateExport(multi[0].build(), {});
+  assert.ok(files.filter((f) => f.path.endsWith('.html')).length >= 2);
 });
 
 console.log(`\n${passed} checks passed${process.exitCode ? ' · SOME FAILED' : ''}`);

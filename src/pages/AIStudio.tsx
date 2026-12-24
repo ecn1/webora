@@ -245,11 +245,15 @@ export function AIStudio() {
     setAISessionProject(id, generated);
     setPreviewPageId(generated.pages[0]?.id ?? null);
     const elements = generated.pages.reduce((total, page) => total + countElements(page.elements), 0);
+    let content = `Created “${generated.name}” with ${generated.pages.length} page${
+      generated.pages.length === 1 ? '' : 's'
+    } and ${elements} element${elements === 1 ? '' : 's'}. Ask for any change in this chat — the same site stays open, and nothing is replaced.`;
+    if (res.suggestions?.length) {
+      content += `\n\nOptional improvements:\n${res.suggestions.map((item) => `• ${item}`).join('\n')}`;
+    }
     appendAISessionMessage(id, {
       role: 'assistant',
-      content: `Created “${generated.name}” with ${generated.pages.length} page${
-        generated.pages.length === 1 ? '' : 's'
-      } and ${elements} element${elements === 1 ? '' : 's'}. Ask for any change in this chat — the same site stays open, and nothing is replaced.`,
+      content,
       kind: 'result',
       changeCount: elements,
     });
@@ -270,12 +274,15 @@ export function AIStudio() {
       { history, focusPageId: focusId }
     );
     if (res.error || !res.ops.length) {
-      setError(res.error || 'The assistant could not turn that request into document changes.');
+      const message = res.clarification
+        ? `To change exactly the right thing: ${res.clarification}`
+        : res.error || 'The assistant could not turn that request into document changes.';
+      setError(message);
       setRaw(res.raw || '');
       appendAISessionMessage(id, {
         role: 'assistant',
-        content: res.error || 'The assistant could not turn that request into document changes.',
-        kind: 'error',
+        content: message,
+        kind: res.clarification ? 'text' : 'error',
       });
       return;
     }
@@ -300,6 +307,9 @@ export function AIStudio() {
     if (res.ops.length > 5) summary.push(`• …and ${res.ops.length - 5} more`);
     if (res.warnings?.length) {
       summary.push(`Skipped ${res.warnings.length} operation${res.warnings.length === 1 ? '' : 's'}: ${res.warnings[0]}`);
+    }
+    if (res.suggestions?.length) {
+      summary.push(`Optional improvements:\n${res.suggestions.map((item) => `• ${item}`).join('\n')}`);
     }
     appendAISessionMessage(id, {
       role: 'assistant',

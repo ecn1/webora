@@ -1,12 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlignCenter,
-  AlignJustify,
-  AlignLeft,
-  AlignRight,
   ArrowDown,
   ArrowUp,
-  ChevronDown,
   Code2,
   Copy,
   Info,
@@ -31,11 +26,11 @@ import { cn, slugify } from '../lib/utils';
 import { Button, Field, Input, Segmented, Select, Textarea, Toggle } from '../components/ui';
 import { elementIcon, elementLabel } from './elementIcons';
 import { ICON_SVG } from '../lib/codegen';
+import { DesignInspector } from './DesignInspector';
+import { AnimationInspector } from './AnimationInspector';
+import { IconAction, MiniButton, NumberField, Section } from './inspectorControls';
 
-type Target = Breakpoint | 'hover';
-
-const FONT_WEIGHTS = ['300', '400', '500', '600', '700', '800', '900'];
-const DISPLAYS = ['', 'block', 'inline-block', 'flex', 'inline-flex', 'grid', 'inline-grid', 'none'];
+export type Target = Breakpoint | 'hover';
 
 export function PropertiesPanel() {
   const current = useStore((s) => s.current);
@@ -219,7 +214,7 @@ function ElementInspector({ el, pageId }: { el: WebElement; pageId: string }) {
   const pinElement = useStore((s) => s.pinElement);
   const unpinElement = useStore((s) => s.unpinElement);
 
-  const [tab, setTab] = useState<'design' | 'content' | 'advanced'>('design');
+  const [tab, setTab] = useState<'design' | 'content' | 'motion' | 'advanced'>('design');
   const [busyAsset, setBusyAsset] = useState(false);
 
   const Icon = elementIcon(el.type);
@@ -393,6 +388,7 @@ function ElementInspector({ el, pageId }: { el: WebElement; pageId: string }) {
             options={[
               { value: 'design', label: 'Design' },
               { value: 'content', label: 'Content' },
+              { value: 'motion', label: 'Motion' },
               { value: 'advanced', label: 'Advanced' },
             ]}
           />
@@ -522,250 +518,7 @@ function ElementInspector({ el, pageId }: { el: WebElement; pageId: string }) {
               )}
             </Section>
 
-            <Section title="Layout" defaultOpen>
-              <div className="grid grid-cols-2 gap-2">
-                <StyleSelect
-                  label="Display"
-                  value={styleValue('display')}
-                  placeholder={inherited('display') || 'block'}
-                  options={DISPLAYS.map((d) => ({ value: d, label: d || 'default' }))}
-                  onChange={(v) => writeStyle('display', v)}
-                />
-                <StyleSelect
-                  label="Position"
-                  value={styleValue('position')}
-                  placeholder={inherited('position') || 'static'}
-                  options={['', 'static', 'relative', 'absolute', 'fixed', 'sticky'].map((v) => ({
-                    value: v,
-                    label: v || 'default',
-                  }))}
-                  onChange={(v) => writeStyle('position', v)}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <StyleInput
-                  label="Width"
-                  value={styleValue('width')}
-                  placeholder={inherited('width') || 'auto'}
-                  onChange={(v) => writeStyle('width', v)}
-                />
-                <StyleInput
-                  label="Height"
-                  value={styleValue('height')}
-                  placeholder={inherited('height') || 'auto'}
-                  onChange={(v) => writeStyle('height', v)}
-                />
-              </div>
-              <StyleInput
-                label="Max width"
-                value={styleValue('max-width')}
-                placeholder={inherited('max-width') || 'none'}
-                onChange={(v) => writeStyle('max-width', v)}
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <StyleInput
-                  label="Gap"
-                  value={styleValue('gap')}
-                  placeholder={inherited('gap') || '0'}
-                  onChange={(v) => writeStyle('gap', v)}
-                />
-                <StyleInput
-                  label="Flex direction"
-                  value={styleValue('flex-direction')}
-                  placeholder={inherited('flex-direction') || 'row'}
-                  onChange={(v) => writeStyle('flex-direction', v)}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <StyleInput
-                  label="Align items"
-                  value={styleValue('align-items')}
-                  placeholder={inherited('align-items') || 'stretch'}
-                  onChange={(v) => writeStyle('align-items', v)}
-                />
-                <StyleInput
-                  label="Justify"
-                  value={styleValue('justify-content')}
-                  placeholder={inherited('justify-content') || 'flex-start'}
-                  onChange={(v) => writeStyle('justify-content', v)}
-                />
-              </div>
-              <StyleInput
-                label="Grid columns"
-                value={styleValue('grid-template-columns')}
-                placeholder={inherited('grid-template-columns') || 'none'}
-                onChange={(v) => writeStyle('grid-template-columns', v)}
-              />
-            </Section>
-
-            <Section title="Spacing" defaultOpen>
-              <StyleInput
-                label="Padding"
-                value={styleValue('padding')}
-                placeholder={inherited('padding') || '0'}
-                onChange={(v) => writeStyle('padding', v)}
-              />
-              <StyleInput
-                label="Margin"
-                value={styleValue('margin')}
-                placeholder={inherited('margin') || '0'}
-                onChange={(v) => writeStyle('margin', v)}
-              />
-            </Section>
-
-            <Section title="Typography" defaultOpen>
-              <StyleInput
-                label="Font family"
-                value={styleValue('font-family')}
-                placeholder={inherited('font-family') || 'Inter, sans-serif'}
-                onChange={(v) => writeStyle('font-family', v)}
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <StyleInput
-                  label="Font size"
-                  value={styleValue('font-size')}
-                  placeholder={inherited('font-size') || '16px'}
-                  onChange={(v) => writeStyle('font-size', v)}
-                />
-                <StyleSelect
-                  label="Weight"
-                  value={styleValue('font-weight')}
-                  placeholder={inherited('font-weight') || '400'}
-                  options={FONT_WEIGHTS.map((w) => ({ value: w, label: w }))}
-                  onChange={(v) => writeStyle('font-weight', v)}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <StyleInput
-                  label="Line height"
-                  value={styleValue('line-height')}
-                  placeholder={inherited('line-height') || 'normal'}
-                  onChange={(v) => writeStyle('line-height', v)}
-                />
-                <StyleInput
-                  label="Letter spacing"
-                  value={styleValue('letter-spacing')}
-                  placeholder={inherited('letter-spacing') || 'normal'}
-                  onChange={(v) => writeStyle('letter-spacing', v)}
-                />
-              </div>
-              <div>
-                <span className="label">Text align</span>
-                <div className="flex items-center gap-1">
-                  {[
-                    { value: 'left', icon: AlignLeft },
-                    { value: 'center', icon: AlignCenter },
-                    { value: 'right', icon: AlignRight },
-                    { value: 'justify', icon: AlignJustify },
-                  ].map((item) => {
-                    const active = (bucket['text-align'] ?? effective['text-align']) === item.value;
-                    return (
-                      <button
-                        key={item.value}
-                        onClick={() => writeStyle('text-align', active ? '' : item.value)}
-                        className={cn(
-                          'flex h-7 flex-1 items-center justify-center rounded-md border transition',
-                          active
-                            ? 'border-accent/40 bg-accent/15 text-accent-soft'
-                            : 'border-white/[0.08] text-[#7d7d96] hover:text-white'
-                        )}
-                      >
-                        <item.icon size={13} />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <ColorField
-                label="Text color"
-                value={styleValue('color')}
-                placeholder={inherited('color') || '#e8e8f2'}
-                onChange={(v) => writeStyle('color', v)}
-              />
-            </Section>
-
-            <Section title="Appearance" defaultOpen>
-              <ColorField
-                label="Background"
-                value={styleValue('background') || styleValue('background-color')}
-                placeholder={inherited('background') || 'transparent'}
-                onChange={(v) => writeStyle('background', v)}
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <StyleInput
-                  label="Radius"
-                  value={styleValue('border-radius')}
-                  placeholder={inherited('border-radius') || '0'}
-                  onChange={(v) => writeStyle('border-radius', v)}
-                />
-                <StyleInput
-                  label="Opacity"
-                  value={styleValue('opacity')}
-                  placeholder={inherited('opacity') || '1'}
-                  onChange={(v) => writeStyle('opacity', v)}
-                />
-              </div>
-              <StyleInput
-                label="Border"
-                value={styleValue('border')}
-                placeholder={inherited('border') || 'none'}
-                onChange={(v) => writeStyle('border', v)}
-              />
-              <StyleInput
-                label="Shadow"
-                value={styleValue('box-shadow')}
-                placeholder={inherited('box-shadow') || 'none'}
-                onChange={(v) => writeStyle('box-shadow', v)}
-              />
-              <StyleInput
-                label="Overflow"
-                value={styleValue('overflow')}
-                placeholder={inherited('overflow') || 'visible'}
-                onChange={(v) => writeStyle('overflow', v)}
-              />
-            </Section>
-
-            <Section title="Hover state">
-              <p className="text-[10px] leading-relaxed text-[#5f5f78]">
-                These rules apply while the visitor hovers this element.
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <ColorField
-                  label="Background"
-                  compact
-                  value={el.hover['background'] ?? ''}
-                  placeholder={el.style.background || 'transparent'}
-                  onChange={(v) => setStyle('background', v, 'hover')}
-                />
-                <ColorField
-                  label="Text"
-                  compact
-                  value={el.hover['color'] ?? ''}
-                  placeholder={el.style.color || '#fff'}
-                  onChange={(v) => setStyle('color', v, 'hover')}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <StyleInput
-                  label="Transform"
-                  value={el.hover['transform'] ?? ''}
-                  placeholder="none"
-                  onChange={(v) => setStyle('transform', v, 'hover')}
-                />
-                <StyleInput
-                  label="Shadow"
-                  value={el.hover['box-shadow'] ?? ''}
-                  placeholder="none"
-                  onChange={(v) => setStyle('box-shadow', v, 'hover')}
-                />
-              </div>
-              <StyleInput
-                label="Border color"
-                value={el.hover['border-color'] ?? ''}
-                placeholder="inherit"
-                onChange={(v) => setStyle('border-color', v, 'hover')}
-              />
-            </Section>
+            <DesignInspector el={el} pageId={pageId} />
           </div>
         ) : null}
 
@@ -1486,6 +1239,8 @@ function ElementInspector({ el, pageId }: { el: WebElement; pageId: string }) {
           </div>
         ) : null}
 
+        {tab === 'motion' ? <AnimationInspector el={el} /> : null}
+
         {tab === 'advanced' ? (
           <div className="space-y-4 p-4">
             <Field
@@ -1548,219 +1303,5 @@ function ElementInspector({ el, pageId }: { el: WebElement; pageId: string }) {
         </button>
       </div>
     </aside>
-  );
-}
-
-/* --------------------------------- controls -------------------------------- */
-
-function Section({
-  title,
-  children,
-  defaultOpen = false,
-}: {
-  title: string;
-  children: React.ReactNode;
-  defaultOpen?: boolean;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <div className="border-b border-white/[0.05] py-1 last:border-0">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between py-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#77778f] transition hover:text-white"
-      >
-        {title}
-        <ChevronDown size={12} className={cn('transition', !open && '-rotate-90')} />
-      </button>
-      {open ? <div className="space-y-2.5 pb-2">{children}</div> : null}
-    </div>
-  );
-}
-
-function IconAction({
-  icon: Icon,
-  label,
-  onClick,
-  danger,
-  className,
-}: {
-  icon: typeof ArrowUp;
-  label: string;
-  onClick: () => void;
-  danger?: boolean;
-  className?: string;
-}) {
-  return (
-    <button
-      title={label}
-      aria-label={label}
-      onClick={onClick}
-      className={cn(
-        'flex h-6 w-6 items-center justify-center rounded-md text-[#6f6f88] transition hover:bg-white/[0.07] hover:text-white',
-        danger && 'hover:bg-red-500/15 hover:text-red-300',
-        className
-      )}
-    >
-      <Icon size={12} />
-    </button>
-  );
-}
-
-function NumberField({
-  label,
-  value,
-  placeholder,
-  onChange,
-  suffix,
-  min,
-  step = 1,
-}: {
-  label: string;
-  value: string;
-  placeholder?: string;
-  onChange: (value: string) => void;
-  suffix?: string;
-  min?: number;
-  step?: number;
-}) {
-  return (
-    <Field label={label}>
-      <div className="relative">
-        <input
-          type="number"
-          value={value}
-          placeholder={placeholder}
-          min={min}
-          step={step}
-          onChange={(event) => onChange(event.target.value)}
-          className="input h-8 px-2 py-0 pr-7 text-[11.5px]"
-        />
-        {suffix ? (
-          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-[#5f5f78]">
-            {suffix}
-          </span>
-        ) : null}
-      </div>
-    </Field>
-  );
-}
-
-function MiniButton({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className="rounded-md border border-white/[0.08] px-2 py-1 text-[10px] font-medium text-[#8f8fa8] transition hover:border-white/20 hover:text-white"
-    >
-      {children}
-    </button>
-  );
-}
-
-function StyleInput({
-  label,
-  value,
-  placeholder,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  placeholder?: string;
-  onChange: (value: string) => void;
-}) {  return (
-    <Field label={label}>
-      <input
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        className="input h-8 px-2 py-0 text-[11.5px]"
-      />
-    </Field>
-  );
-}
-
-function StyleSelect({
-  label,
-  value,
-  placeholder,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  placeholder?: string;
-  options: Array<{ value: string; label: string }>;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <Field label={label}>
-      <Select value={value} onChange={(e) => onChange(e.target.value)} className="h-8 py-0 text-[11.5px]">
-        <option value="">{placeholder ? `inherit · ${placeholder}` : 'inherit'}</option>
-        {options
-          .filter((o) => o.value !== '')
-          .map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-      </Select>
-    </Field>
-  );
-}
-
-function ColorField({
-  label,
-  value,
-  placeholder,
-  onChange,
-  compact,
-}: {
-  label: string;
-  value: string;
-  placeholder?: string;
-  onChange: (value: string) => void;
-  compact?: boolean;
-}) {
-  const hex = /^#[0-9a-f]{6}$/i.test(value)
-    ? value
-    : /^#[0-9a-f]{3}$/i.test(value)
-    ? `#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}`
-    : '#7c5cff';
-  return (
-    <Field label={label}>
-      <div className="flex items-center gap-1.5">
-        <label
-          className="relative h-8 w-8 shrink-0 cursor-pointer overflow-hidden rounded-md border border-white/10"
-          style={{
-            background:
-              value && value !== 'transparent'
-                ? value
-                : 'repeating-conic-gradient(#1a1a26 0% 25%, #101019 0% 50%) 50% / 8px 8px',
-          }}
-          title="Pick a color"
-        >
-          <input
-            type="color"
-            value={hex}
-            onChange={(e) => onChange(e.target.value)}
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-          />
-        </label>
-        <input
-          value={value}
-          placeholder={placeholder}
-          onChange={(e) => onChange(e.target.value)}
-          className={cn('input h-8 min-w-0 flex-1 px-2 font-mono', compact ? 'text-[10px]' : 'text-[10.5px]')}
-        />
-        {value ? (
-          <button
-            onClick={() => onChange('')}
-            title="Clear"
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#5f5f78] hover:bg-white/[0.06] hover:text-white"
-          >
-            <RotateCcw size={10} />
-          </button>
-        ) : null}
-      </div>
-    </Field>
   );
 }

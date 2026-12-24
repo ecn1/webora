@@ -38,6 +38,43 @@ export type ElementType =
 
 export type Breakpoint = 'desktop' | 'tablet' | 'mobile';
 
+export type AnimationPreset =
+  | 'none'
+  | 'fade'
+  | 'fade-up'
+  | 'fade-down'
+  | 'fade-left'
+  | 'fade-right'
+  | 'slide-up'
+  | 'slide-down'
+  | 'slide-left'
+  | 'slide-right'
+  | 'scale-in'
+  | 'zoom'
+  | 'flip-in'
+  | 'rotate-in'
+  | 'blur-in'
+  | 'pulse'
+  | 'float'
+  | 'bounce'
+  | 'shake';
+
+export type AnimationTrigger = 'load' | 'scroll' | 'hover' | 'none';
+
+export interface AnimationSpec {
+  preset: AnimationPreset;
+  trigger: AnimationTrigger;
+  /** Milliseconds. */
+  duration: number;
+  /** Milliseconds. */
+  delay: number;
+  easing: string;
+  iteration: 'once' | 'infinite';
+  direction: 'normal' | 'reverse' | 'alternate';
+  /** Travel distance in pixels for fade/slide presets. */
+  distance: number;
+}
+
 export interface WebElement {
   id: string;
   type: ElementType;
@@ -52,6 +89,7 @@ export interface WebElement {
   };
   children: WebElement[];
   __freeformMargin?: string;
+  animation?: AnimationSpec;
 }
 
 export interface Page {
@@ -75,6 +113,8 @@ export interface Asset {
   dataUrl: string;
   size: number;
   createdAt: number;
+  /** Optional per-project folder for organising the library. */
+  folder?: string;
 }
 
 export interface FormSubmission {
@@ -108,6 +148,8 @@ export interface Project {
     seoDescription: string;
     favicon?: string;
   };
+  /** Saved colour palettes for quick styling across this project. */
+  palettes?: Array<{ id: string; name: string; colors: string[] }>;
   /** Conversation held with the editor assistant for this project. */
   aiChat?: AIChatEntry[];
 }
@@ -139,6 +181,10 @@ export interface TemplateMeta {
   category: string;
   description: string;
   gradient: string;
+  /** Tags used by library search and filters. */
+  tags?: string[];
+  /** Visual accent used for badges and swatches. */
+  accent?: string;
   build: () => Project;
 }
 

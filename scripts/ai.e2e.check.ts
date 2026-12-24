@@ -3,7 +3,14 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { flattenElements } from '../src/lib/docEngine';
-import { applyOps, generateEditOps, generateWebsite } from '../src/lib/ai';
+import {
+  applyOps,
+  clarificationQuestion,
+  generateEditOps,
+  generateWebsite,
+  isAmbiguousInstruction,
+  suggestDesignImprovements,
+} from '../src/lib/ai';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const port = 5211;
@@ -153,6 +160,36 @@ try {
   ok('follow-ups never drop existing pages', () => {
     assert.ok(untouchedPages >= 3);
     assert.ok(project.pages.some((page) => page.path === '/pricing'));
+  });
+
+  ok('generation surfaces optional design suggestions', () => {
+    assert.ok(Array.isArray(generated.suggestions));
+  });
+
+  ok('design review returns concrete string suggestions', () => {
+    const review = suggestDesignImprovements(project);
+    assert.ok(Array.isArray(review));
+    assert.ok(review.every((item) => typeof item === 'string' && item.length > 0));
+  });
+
+  ok('short vague instructions are treated as ambiguous', () => {
+    assert.equal(isAmbiguousInstruction('make it better'), true);
+    assert.equal(isAmbiguousInstruction('add a hero'), true);
+    assert.equal(isAmbiguousInstruction('Add a Services page with a hero and a contact form'), false);
+    assert.equal(isAmbiguousInstruction('Add a YouTube video section below the hero'), false);
+  });
+
+  ok('clarification question names the real pages', () => {
+    const question = clarificationQuestion('make it better', project);
+    assert.match(question, /Which page/);
+  });
+
+  ok('failed operations never corrupt the project', () => {
+    const snapshot = JSON.stringify({ pages: project.pages, assets: project.assets });
+    const outcome = applyOps(project, [{ op: 'deleteElement', elementId: 'does-not-exist' }], firstPageId);
+    assert.equal(outcome.applied, 0);
+    assert.ok(outcome.errors.length > 0);
+    assert.equal(JSON.stringify({ pages: project.pages, assets: project.assets }), snapshot);
   });
 
   console.log(`\n${passed} checks passed${process.exitCode ? ' · SOME FAILED' : ''}`);

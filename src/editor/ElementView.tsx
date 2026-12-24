@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState } from 'react';
 import type { Breakpoint, WebElement } from '../types';
 import { ICON_SVG, PLACEHOLDER_IMG, mailComposeUrl, videoEmbedUrl } from '../lib/codegen';
+import { animationAttrs } from '../lib/animation';
 import { toReactStyle } from '../lib/utils';
 
 export interface CanvasSelection {
@@ -110,6 +111,7 @@ export function ElementView({ el }: { el: WebElement }) {
     'data-el-type': el.type,
     'data-freeform': style.position === 'absolute' || style.position === 'fixed' ? 'true' : undefined,
     'data-drop': drop,
+    ...animationAttrs(el),
     style: toReactStyle(style),
     onClick: select,
     onDoubleClick: handleDoubleClick,

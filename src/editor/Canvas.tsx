@@ -19,6 +19,12 @@ import { useStore } from '../store/useStore';
 import type { Breakpoint, ElementType, WebElement } from '../types';
 import { CONTAINER_TYPES, TEXT_TYPES, flattenElements } from '../lib/docEngine';
 import { readFreeformBox, readRotation } from '../lib/freeform';
+import {
+  animationCssForElement,
+  animationKeyframesCss,
+  collectAnimationPresets,
+  normalizeAnimation,
+} from '../lib/animation';
 import { cn } from '../lib/utils';
 import {
   CanvasContext,
@@ -332,6 +338,79 @@ export function Canvas() {
     return rules.join('\n');
   }, [flat]);
 
+  /* --------------------------- animation preview -------------------------- */
+
+  const animationCss = useMemo(() => {
+    const keyframes = animationKeyframesCss(collectAnimationPresets(elements));
+    const rules: string[] = [];
+    for (const { el } of flat) {
+      const anim = normalizeAnimation(el.animation);
+      if (!anim) continue;
+      const cls = `we-${el.id}`;
+      const css = animationCssForElement(el, cls);
+      if (css.base) rules.push(css.base);
+      if (css.scroll) rules.push(css.scroll);
+      if (css.hover) rules.push(css.hover.replace(new RegExp(`\\.${cls}:hover`, 'g'), `.${cls}:hover`));
+    }
+    return `${keyframes}\n${rules.join('\n')}\n@media (prefers-reduced-motion: reduce) {\n  .webora-site .canvas-el { animation: none !important; opacity: 1 !important; }\n}\n.freeform-busy .canvas-el { animation: none !important; opacity: 1 !important; }`;
+  }, [flat, elements]);
+
+  const scrollAnimKey = useMemo(
+    () =>
+      flat
+        .filter(({ el }) => normalizeAnimation(el.animation)?.trigger === 'scroll')
+        .map(({ el }) => el.id)
+        .join(','),
+    [flat]
+  );
+
+  useEffect(() => {
+    const root = scrollRef.current;
+    const site = contentRef.current;
+    if (!root || !site) return;
+
+    let observer: IntersectionObserver | null = null;
+    const scrollNodes = () => Array.from(site.querySelectorAll<HTMLElement>('[data-w-animate="scroll"]'));
+    const observeScroll = () => {
+      observer?.disconnect();
+      const nodes = scrollNodes();
+      if (!nodes.length) return;
+      if (!('IntersectionObserver' in window)) {
+        for (const node of nodes) node.classList.add('w-animate-in');
+        return;
+      }
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('w-animate-in');
+              observer?.unobserve(entry.target);
+            }
+          }
+        },
+        { root, threshold: 0.05, rootMargin: '0px 0px -3% 0px' }
+      );
+      for (const node of nodes) observer.observe(node);
+    };
+
+    observeScroll();
+    const onReplay = () => {
+      const all = Array.from(site.querySelectorAll<HTMLElement>('[data-el-id]'));
+      for (const node of all) {
+        node.classList.remove('w-animate-in');
+        node.style.animation = 'none';
+      }
+      void site.offsetHeight;
+      for (const node of all) node.style.animation = '';
+      observeScroll();
+    };
+    window.addEventListener('webora:replay-animations', onReplay);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('webora:replay-animations', onReplay);
+    };
+  }, [page?.id, device, scrollAnimKey]);
+
   /* -------------------------------- dropping ------------------------------ */
 
   const handleDragOver = (event: React.DragEvent) => {
@@ -562,7 +641,7 @@ export function Canvas() {
                 <div
                   ref={contentRef}
                   className={cn(
-                    'webora-site relative min-h-[560px]',
+                    'webora-site w-js relative min-h-[560px]',
                     freeformMode && 'freeform',
                     gestureId && 'freeform-busy'
                   )}
@@ -606,6 +685,7 @@ export function Canvas() {
               </div>
 
               <style>{hoverCss}</style>
+              <style>{animationCss}</style>
 
               {/* selection overlay */}
               {selectionRect && selected ? (

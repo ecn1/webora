@@ -40,6 +40,8 @@ export interface GenerateResult {
   error?: string;
   raw?: string;
   attempts?: number;
+  /** Optional design improvements, surfaced but never applied automatically. */
+  suggestions?: string[];
 }
 
 const ELEMENT_TYPES: ElementType[] = [
@@ -756,6 +758,9 @@ RULES:
 - Video elements may use a YouTube or Vimeo URL in props.src. Do not invent video URLs.
 - Forms use input/emailInput/textarea/select/checkbox/radio, a progress element and a submit element. Mail buttons use type "mail" with props.to and props.subject.
 - Prefer 1 to 3 pages. The home page must use "/" and each page path must be unique.
+- Design system: before writing elements, commit to 2-4 colours (one dominant, one accent) and 1-2 font families. Keep type on a consistent scale (hero 40-72px, section 24-36px, body 15-18px, line-height 1.6-1.8) and section padding on a 48-96px rhythm.
+- Vary section structure (hero, feature grid, split text and media, stats band, pricing, testimonial, CTA). Never repeat the same layout pattern twice on one page.
+- Give key elements tablet and mobile responsive overrides (heading sizes, padding, grid columns) so the layout holds on small screens.
 - No markdown fences, comments or explanations. JSON only.`;
 }
 
@@ -1037,6 +1042,8 @@ RULES:
 - Use updateProject for the website name or SEO fields.
 - For imagery, only use real https image URLs. For video, use a YouTube or Vimeo URL in props.src. Forms must use real form elements.
 - Return several focused operations rather than one giant replacement when changing part of a page.
+- Use chat history to resolve references: sections created in an earlier turn are already in CURRENT WEBSITE under their real IDs.
+- Never drop pages, elements, assets, custom code or settings the user did not ask to change.
 - JSON only, no markdown.`;
 }
 
@@ -1507,7 +1514,7 @@ export async function generateWebsite(
     await new Promise((resolve) => setTimeout(resolve, 180));
     stages[3].status = 'done';
     onStage(clone(stages));
-    return { project, raw: text, attempts: attempt };
+    return { project, raw: text, attempts: attempt, suggestions: suggestDesignImprovements(project) };
   }
 
   return {
@@ -1526,6 +1533,10 @@ export interface EditResult {
   applied?: number;
   warnings?: string[];
   attempts?: number;
+  /** Optional design improvements, surfaced but never applied automatically. */
+  suggestions?: string[];
+  /** A focused question when the request was genuinely ambiguous. */
+  clarification?: string;
 }
 
 export async function generateEditOps(
@@ -1566,7 +1577,7 @@ export async function generateEditOps(
   };
   let lastError = '';
 
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
     let text = '';
     try {
       text = await runChat(
@@ -1604,7 +1615,7 @@ export async function generateEditOps(
     const dry = applyOps(clone(project), ops, options.focusPageId ?? project.pages[0]?.id ?? null);
     if (dry.applied > best.applied) best = { ops, raw: text, applied: dry.applied, errors: dry.errors };
     if (dry.errors.length === 0) {
-      return { ops, raw: text, applied: dry.applied, warnings: [], attempts: attempt };
+      return { ops, raw: text, applied: dry.applied, warnings: [], attempts: attempt, suggestions: suggestDesignImprovements(project) };
     }
     if (dry.applied > 0) {
       // Keep the partial result, but let the model fix the remaining ops once.
@@ -1625,15 +1636,20 @@ export async function generateEditOps(
       raw: best.raw,
       applied: best.applied,
       warnings: best.errors,
-      attempts: 2,
+      attempts: 3,
+      suggestions: suggestDesignImprovements(project),
     };
   }
+  const vague = isAmbiguousInstruction(instruction);
   return {
     ops: [],
-    error:
-      'The assistant could not turn that request into safe document changes. Try naming the page or section you want changed, or ask for a smaller edit.',
+    error: vague
+      ? 'I need a little more detail before changing anything.'
+      : 'The assistant could not turn that request into safe document changes. Try naming the page or section you want changed, or ask for a smaller edit.',
     raw: best.raw.slice(0, 4000),
-    attempts: 2,
+    attempts: 3,
+    clarification: vague ? clarificationQuestion(instruction, project) : undefined,
+    suggestions: suggestDesignImprovements(project),
   };
 }
 
@@ -1674,4 +1690,107 @@ export function describeEditOp(op: EditOp): string {
     default:
       return 'Change';
   }
+}
+
+/* ------------------------ design intelligence ------------------------ */
+
+function collectElementTypes(elements: WebElement[]): Set<string> {
+  const types = new Set<string>();
+  const walk = (list: WebElement[]) => {
+    for (const el of list) {
+      types.add(el.type);
+      if (el.children?.length) walk(el.children);
+    }
+  };
+  walk(elements);
+  return types;
+}
+
+function hasElementAnimation(elements: WebElement[]): boolean {
+  let found = false;
+  const walk = (list: WebElement[]) => {
+    for (const el of list) {
+      if (found) return;
+      if (el.animation) {
+        found = true;
+        return;
+      }
+      if (el.children?.length) walk(el.children);
+    }
+  };
+  walk(elements);
+  return found;
+}
+
+function hasResponsiveOverrides(elements: WebElement[]): boolean {
+  const check = (node: WebElement): boolean => {
+    if (Object.keys(node.responsive?.tablet ?? {}).length || Object.keys(node.responsive?.mobile ?? {}).length) return true;
+    return (node.children ?? []).some(check);
+  };
+  return elements.some(check);
+}
+
+/**
+ * Deterministic design review of a project. Produces optional improvement
+ * notes that are shown to the user but never applied automatically.
+ */
+export function suggestDesignImprovements(project: Project): string[] {
+  const suggestions: string[] = [];
+  const pages = project.pages ?? [];
+  if (!pages.length) return suggestions;
+
+  const typeSets = pages.map((page) => collectElementTypes(page.elements ?? []));
+  const hasNavbar = typeSets.some((types) => types.has('navbar'));
+  const hasFooter = typeSets.some((types) => types.has('footer'));
+
+  if (pages.length > 1 && !hasNavbar) {
+    suggestions.push('Some pages have no navigation bar. Adding a navbar to every page keeps visitors oriented.');
+  }
+  if (!hasFooter) {
+    suggestions.push('No footer found. A footer with contact details and links rounds out every page.');
+  }
+
+  const paths = pages.map((page) => page.path).filter(Boolean);
+  if (!paths.includes('/')) {
+    suggestions.push('No page uses the "/" path. Set the home page path to "/" so it is the site root.');
+  }
+  if (paths.length !== new Set(paths).size) {
+    suggestions.push('Two or more pages share a URL path. Give each page a unique path.');
+  }
+
+  if (!project.settings?.seoTitle || !project.settings?.seoDescription) {
+    suggestions.push('Add a site title and SEO description so search engines describe the site correctly.');
+  }
+
+  if (pages.every((page) => !hasElementAnimation(page.elements ?? []))) {
+    suggestions.push('No entrance animations are set. Subtle scroll-in effects on the hero and section headings lift perceived quality.');
+  }
+
+  if (pages.every((page) => !hasResponsiveOverrides(page.elements ?? []))) {
+    suggestions.push('No responsive overrides found. Add tablet and mobile sizes for headings and section padding so the layout holds on small screens.');
+  }
+
+  const assets = project.assets ?? [];
+  const heavyMedia = assets.filter((asset) => asset.type.startsWith('image/') || asset.type.startsWith('video/')).length;
+  if (heavyMedia > 12) {
+    suggestions.push(`The site references ${heavyMedia} media assets. Keep hero images under ~200 KB so the page stays fast.`);
+  }
+
+  return suggestions.slice(0, 4);
+}
+
+/**
+ * Short, verb-only requests are genuinely ambiguous. Safer to ask one
+ * focused question than to guess and change the wrong section.
+ */
+export function isAmbiguousInstruction(instruction: string): boolean {
+  const text = instruction.trim();
+  if (!text || text.length > 24) return false;
+  return /^(add|create|make|change|improve|rewrite|remove|delete|replace|fix|update)\b/i.test(text);
+}
+
+/** A focused clarification question for an ambiguous instruction. */
+export function clarificationQuestion(instruction: string, project: Project): string {
+  const names = (project.pages ?? []).map((page) => page.name).filter(Boolean).slice(0, 5).join(', ');
+  return `That request could touch more than one place. Which page (${names}) and which section should it affect? Reply in this chat and I will change exactly that — nothing else.`;
 }

@@ -3,6 +3,7 @@ import type {
   AIChatEntry,
   AISession,
   AISessionStore,
+  AnimationSpec,
   AppSettings,
   Asset,
   Breakpoint,
@@ -26,6 +27,9 @@ import {
 } from '../lib/docEngine';
 import { TEMPLATES } from '../lib/templates';
 import { applyOps, type EditOp } from '../lib/ai';
+import { LAYOUT_PRESETS } from '../lib/layout';
+import { validatePickedAsset } from '../lib/styling';
+import { clearAssetReferences, countAssetReferences, rewriteAssetReference } from '../lib/assets';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   ai: {
@@ -86,6 +90,10 @@ interface Store extends UIState {
   toast: (message: string, kind?: Toast['kind']) => void;
 
   createFromTemplate: (templateId: string) => void;
+  applyTemplateToCurrent: (
+    templateId: string,
+    opts?: { keepAssets?: boolean; keepCustomCode?: boolean; keepSettings?: boolean }
+  ) => boolean;
   createBlankProject: (name: string) => void;
   openProject: (id: string) => void;
   duplicateProject: (id: string) => void;
@@ -137,6 +145,16 @@ interface Store extends UIState {
   ) => void;
   unpinElement: (id: string, target: Breakpoint | 'hover') => void;
   setProp: (key: string, value: string) => void;
+  setAnimation: (spec: AnimationSpec | null) => void;
+  resetStyleProps: (keys: string[], target: Breakpoint | 'hover') => void;
+  applyStylePatch: (
+    patch: Record<string, string>,
+    target: Breakpoint | 'hover',
+    opts?: { coalesceKey?: string; responsive?: Record<string, Record<string, string>> }
+  ) => void;
+  applyLayoutPreset: (presetId: string) => void;
+  savePalette: (name: string, colors: string[]) => void;
+  deletePalette: (id: string) => void;
 
   addPage: () => void;
   renamePage: (id: string, name: string) => void;
@@ -151,6 +169,8 @@ interface Store extends UIState {
   removeAssetFromProject: (projectId: string, id: string) => void;
   renameAsset: (id: string, name: string) => void;
   renameAssetInProject: (projectId: string, id: string, name: string) => void;
+  setAssetFolder: (projectId: string, id: string, folder: string) => void;
+  replaceAsset: (projectId: string, id: string, picked: PickedAsset) => void;
 
   setCustom: (kind: 'html' | 'css' | 'js', code: string) => void;
   clearCustom: (kind: 'html' | 'css' | 'js') => void;
@@ -433,6 +453,40 @@ export const useStore = create<Store>((set, get) => ({
     }));
     persistProjects();
     get().toast(`Created “${project.name}” from template`, 'success');
+  },
+
+  applyTemplateToCurrent: (templateId, opts = {}) => {
+    const meta = TEMPLATES.find((t) => t.id === templateId);
+    if (!meta) {
+      get().toast('Template not found', 'error');
+      return false;
+    }
+    if (!get().current) {
+      get().toast('Open a project first', 'info');
+      return false;
+    }
+    const { keepAssets = true, keepCustomCode = true, keepSettings = true } = opts;
+    const built = meta.build();
+    // The template's pages, elements and animations are fully editable Webora
+    // objects. Keep the user's own project identity, uploaded media, form
+    // submissions, saved palettes and (by default) custom code/settings.
+    get().commit((p) => {
+      p.pages = built.pages;
+      if (!keepAssets) p.assets = [];
+      if (!keepCustomCode) p.custom = {};
+      if (!keepSettings) {
+        p.settings.seoTitle = built.settings.seoTitle;
+        p.settings.seoDescription = built.settings.seoDescription;
+      }
+      p.updatedAt = Date.now();
+    });
+    set({
+      selectedPageId: built.pages[0]?.id ?? null,
+      selectedId: null,
+      device: 'desktop',
+    });
+    get().toast(`Applied “${meta.name}” to this project`, 'success');
+    return true;
   },
 
   createBlankProject: (name) => {
@@ -946,6 +1000,109 @@ export const useStore = create<Store>((set, get) => ({
     }, { coalesceKey: `prop:${selectedId}:${key}` });
   },
 
+  setAnimation: (spec) => {
+    const { selectedId } = get();
+    const page = currentPageOf(get());
+    if (!selectedId || !page) return;
+    get().commit((p) => {
+      const pg = p.pages.find((x) => x.id === page.id);
+      if (!pg) return;
+      const found = findElement(pg.elements, selectedId);
+      if (found) found.el.animation = spec ? { ...spec } : undefined;
+    }, { coalesceKey: `animation:${selectedId}` });
+  },
+
+  resetStyleProps: (keys, target) => {
+    const { selectedId } = get();
+    const page = currentPageOf(get());
+    if (!selectedId || !page || !keys.length) return;
+    get().commit((p) => {
+      const pg = p.pages.find((x) => x.id === page.id);
+      if (!pg) return;
+      const found = findElement(pg.elements, selectedId);
+      if (!found) return;
+      const bucket =
+        target === 'hover' ? found.el.hover : target === 'desktop' ? found.el.style : found.el.responsive[target];
+      for (const key of keys) delete bucket[key];
+    });
+  },
+
+  applyStylePatch: (patch, target, opts) => {
+    const { selectedId } = get();
+    const page = currentPageOf(get());
+    if (!selectedId || !page) return;
+    get().commit((p) => {
+      const pg = p.pages.find((x) => x.id === page.id);
+      if (!pg) return;
+      const found = findElement(pg.elements, selectedId);
+      if (!found) return;
+      const bucket =
+        target === 'hover' ? found.el.hover : target === 'desktop' ? found.el.style : found.el.responsive[target];
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === '') delete bucket[key];
+        else bucket[key] = value;
+      }
+      if (opts?.responsive) {
+        for (const [bp, styles] of Object.entries(opts.responsive)) {
+          if (bp === 'tablet' || bp === 'mobile') {
+            const respBucket = found.el.responsive[bp];
+            for (const [key, value] of Object.entries(styles)) {
+              if (value === '') delete respBucket[key];
+              else respBucket[key] = value;
+            }
+          }
+        }
+      }
+    }, { coalesceKey: opts?.coalesceKey });
+  },
+
+  applyLayoutPreset: (presetId) => {
+    const preset = LAYOUT_PRESETS.find((item) => item.id === presetId);
+    if (!preset) return;
+    const target = get().device;
+    const conflicting =
+      preset.group === 'Grid'
+        ? ['flex-direction', 'flex-wrap', 'align-content']
+        : preset.group === 'Flex'
+        ? ['grid-template-columns', 'grid-template-rows', 'grid-auto-flow']
+        : [];
+    const patch: Record<string, string> = {};
+    for (const key of conflicting) patch[key] = '';
+    Object.assign(patch, preset.style);
+    const responsive: Record<string, Record<string, string>> = {};
+    if (target === 'desktop' && preset.mobile) {
+      const mobile: Record<string, string> = {};
+      const tablet: Record<string, string> = {};
+      for (const [key, value] of Object.entries(preset.mobile)) {
+        if (key === 'responsive.tablet') tablet['grid-template-columns'] = value;
+        else mobile[key] = value;
+      }
+      if (Object.keys(tablet).length) responsive.tablet = tablet;
+      if (Object.keys(mobile).length) responsive.mobile = mobile;
+    }
+    get().applyStylePatch(patch, target, { responsive });
+    get().toast(`Applied “${preset.label}” layout`, 'success');
+  },
+
+  savePalette: (name, colors) => {
+    if (!get().current) return;
+    const cleaned = colors.filter(Boolean).slice(0, 12);
+    if (!cleaned.length) return;
+    get().commit((p) => {
+      if (!p.palettes) p.palettes = [];
+      p.palettes.push({ id: uid('pal'), name: name.trim() || 'My palette', colors: cleaned });
+      if (p.palettes.length > 24) p.palettes.shift();
+    });
+    get().toast('Palette saved to this project', 'success');
+  },
+
+  deletePalette: (id) => {
+    if (!get().current) return;
+    get().commit((p) => {
+      p.palettes = (p.palettes ?? []).filter((pal) => pal.id !== id);
+    });
+  },
+
   addPage: () => {
     const state = get();
     if (!state.current) return;
@@ -1025,7 +1182,13 @@ export const useStore = create<Store>((set, get) => ({
       get().toast('Open a project first to add assets', 'error');
       return;
     }
-    const assets: Asset[] = picked.map((p) => ({
+    const valid = picked.filter((p) => {
+      const error = validatePickedAsset(p);
+      if (error) get().toast(error, 'error');
+      return !error;
+    });
+    if (!valid.length) return;
+    const assets: Asset[] = valid.map((p) => ({
       id: uid('asset'),
       name: p.name,
       type: p.type,
@@ -1040,7 +1203,12 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   addAssetsToProject: async (projectId, picked) => {
-    const assets: Asset[] = picked.map((p) => ({
+    const valid = picked.filter((p) => {
+      const error = validatePickedAsset(p);
+      if (error) get().toast(error, 'error');
+      return !error;
+    });
+    const assets: Asset[] = valid.map((p) => ({
       id: uid('asset'),
       name: p.name,
       type: p.type,
@@ -1064,20 +1232,24 @@ export const useStore = create<Store>((set, get) => ({
 
   removeAsset: (id) => {
     get().commit((p) => {
+      const asset = p.assets.find((a) => a.id === id);
+      if (asset) clearAssetReferences(p, asset.dataUrl);
       p.assets = p.assets.filter((a) => a.id !== id);
     });
   },
 
   removeAssetFromProject: (projectId, id) => {
-    set((s) => ({
-      projects: s.projects.map((p) =>
-        p.id === projectId ? { ...p, assets: p.assets.filter((a) => a.id !== id), updatedAt: Date.now() } : p
-      ),
-      current:
-        s.current && s.current.id === projectId
-          ? { ...s.current, assets: s.current.assets.filter((a) => a.id !== id) }
-          : s.current,
-    }));
+    set((s) => {
+      const apply = (p: Project): Project => {
+        const asset = p.assets.find((a) => a.id === id);
+        if (asset) clearAssetReferences(p, asset.dataUrl);
+        return { ...p, assets: p.assets.filter((a) => a.id !== id), updatedAt: Date.now() };
+      };
+      return {
+        projects: s.projects.map((p) => (p.id === projectId ? apply(p) : p)),
+        current: s.current && s.current.id === projectId ? apply(s.current) : s.current,
+      };
+    });
     persistProjects();
   },
 
@@ -1099,6 +1271,57 @@ export const useStore = create<Store>((set, get) => ({
       current: s.current && s.current.id === projectId ? apply(s.current) : s.current,
     }));
     persistProjects();
+  },
+
+  setAssetFolder: (projectId, id, folder) => {
+    const clean = folder.trim().replace(/[\\/]/g, '').slice(0, 40);
+    const apply = (p: Project): Project => ({
+      ...p,
+      assets: p.assets.map((a) => (a.id === id ? { ...a, folder: clean || undefined } : a)),
+      updatedAt: Date.now(),
+    });
+    set((s) => ({
+      projects: s.projects.map((p) => (p.id === projectId ? apply(p) : p)),
+      current: s.current && s.current.id === projectId ? apply(s.current) : s.current,
+    }));
+    persistProjects();
+  },
+
+  replaceAsset: (projectId, id, picked) => {
+    const error = validatePickedAsset(picked);
+    if (error) {
+      get().toast(error, 'error');
+      return;
+    }
+    const owner = get().projects.find((p) => p.id === projectId);
+    const oldAsset = owner?.assets.find((a) => a.id === id);
+    const refs = oldAsset ? countAssetReferences(owner!, oldAsset.dataUrl) : 0;
+    set((s) => {
+      const apply = (p: Project): Project => {
+        const asset = p.assets.find((a) => a.id === id);
+        if (!asset) return p;
+        const updated: Project = {
+          ...p,
+          assets: p.assets.map((a) =>
+            a.id === id
+              ? { ...a, name: picked.name, type: picked.type, dataUrl: picked.dataUrl, size: picked.size }
+              : a
+          ),
+          updatedAt: Date.now(),
+        };
+        rewriteAssetReference(updated, asset.dataUrl, picked.dataUrl);
+        return updated;
+      };
+      return {
+        projects: s.projects.map((p) => (p.id === projectId ? apply(p) : p)),
+        current: s.current && s.current.id === projectId ? apply(s.current) : s.current,
+      };
+    });
+    persistProjects();
+    get().toast(
+      refs ? `Asset replaced · updated ${refs} reference${refs === 1 ? '' : 's'}` : 'Asset replaced',
+      'success'
+    );
   },
 
   setCustom: (kind, code) => {

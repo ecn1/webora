@@ -1,4 +1,5 @@
 import type { ElementType, Page, Project, WebElement } from '../types';
+import { normalizeAnimation } from './animation';
 import { clone, uid } from './utils';
 
 export const CONTAINER_TYPES: ElementType[] = [
@@ -523,6 +524,7 @@ export function ensureElementShape(raw: unknown, depth = 0): WebElement | null {
       mobile: isRecord(raw.responsive) ? stringMap(raw.responsive.mobile) : {},
     },
     children,
+    animation: normalizeAnimation(raw.animation),
   };
 }
 
@@ -592,13 +594,35 @@ export function ensureProjectShape(raw: unknown): Project | null {
         )
       : [],
     pages,
-    assets: Array.isArray(p.assets) ? p.assets : [],
+    assets: Array.isArray(p.assets)
+      ? p.assets
+          .filter((a) => !!a && typeof a === 'object' && typeof a.id === 'string' && typeof a.dataUrl === 'string')
+          .map((a) => ({
+            id: a.id,
+            name: typeof a.name === 'string' ? a.name : 'Asset',
+            type: typeof a.type === 'string' ? a.type : 'application/octet-stream',
+            dataUrl: a.dataUrl,
+            size: typeof a.size === 'number' ? a.size : 0,
+            createdAt: typeof a.createdAt === 'number' ? a.createdAt : Date.now(),
+            folder: typeof a.folder === 'string' && a.folder.trim() ? a.folder.trim() : undefined,
+          }))
+      : [],
     custom: p.custom ?? {},
     settings: {
       seoTitle: p.settings?.seoTitle ?? p.name ?? 'Website',
       seoDescription: p.settings?.seoDescription ?? '',
       favicon: p.settings?.favicon,
     },
+    palettes: Array.isArray(p.palettes)
+      ? p.palettes
+          .filter((pal) => !!pal && typeof pal === 'object' && Array.isArray(pal.colors))
+          .map((pal) => ({
+            id: typeof pal.id === 'string' && pal.id ? pal.id : uid('pal'),
+            name: typeof pal.name === 'string' && pal.name ? pal.name : 'Palette',
+            colors: pal.colors.filter((c): c is string => typeof c === 'string').slice(0, 12),
+          }))
+          .slice(0, 24)
+      : undefined,
     aiChat,
   };
   return project;

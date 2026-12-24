@@ -42,7 +42,7 @@ export function AIAssistant() {
 
   const [instruction, setInstruction] = useState('');
   const [streaming, setStreaming] = useState('');
-  const [result, setResult] = useState<{ ops: EditOp[]; raw?: string; error?: string; warnings?: string[]; applied?: number } | null>(null);
+  const [result, setResult] = useState<{ ops: EditOp[]; raw?: string; error?: string; warnings?: string[]; applied?: number; suggestions?: string[]; clarification?: string } | null>(null);
   const [applied, setApplied] = useState<{ count: number; pageCreated: boolean } | null>(null);
   const chatEnd = useRef<HTMLDivElement>(null);
 
@@ -105,12 +105,13 @@ export function AIAssistant() {
       );
       setResult(res);
       if (res.error) {
+        const clarified = !!res.clarification;
         appendProjectAIChat(current.id, {
           role: 'assistant',
-          content: res.error,
-          kind: 'error',
+          content: clarified ? `To change exactly the right thing: ${res.clarification}` : res.error,
+          kind: clarified ? 'text' : 'error',
         });
-        toast('The assistant could not produce a valid edit', 'error');
+        if (!clarified) toast('The assistant could not produce a valid edit', 'error');
       }
     } catch (err: any) {
       const message = err?.message || 'Unexpected AI error.';
@@ -297,6 +298,14 @@ export function AIAssistant() {
         {result && !aiBusy ? (
           <div className="border-t border-white/[0.06] px-4 py-3">
             {result.error ? (
+              result.clarification ? (
+                <div className="rounded-xl border border-accent/25 bg-accent/[0.07] p-3">
+                  <div className="flex items-start gap-2 text-[11px] leading-relaxed text-[#d5cdf2]">
+                    <Circle size={13} className="mt-0.5 shrink-0 text-accent-soft" />
+                    <span>{result.clarification}</span>
+                  </div>
+                </div>
+              ) : (
               <div className="rounded-xl border border-red-500/20 bg-red-500/[0.06] p-3">
                 <div className="flex items-start gap-2 text-[11px] leading-relaxed text-red-300">
                   <AlertCircle size={13} className="mt-0.5 shrink-0" />
@@ -313,6 +322,7 @@ export function AIAssistant() {
                   </details>
                 ) : null}
               </div>
+              )
             ) : (
               <>
                 <div className="flex items-center justify-between">
@@ -339,6 +349,17 @@ export function AIAssistant() {
                 {result.warnings?.length ? (
                   <div className="mt-2 text-[9.5px] leading-relaxed text-amber-300/70">
                     {result.warnings.length} operation{result.warnings.length === 1 ? '' : 's'} will be skipped.
+                  </div>
+                ) : null}
+
+                {result.suggestions?.length ? (
+                  <div className="mt-2 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-1.5">
+                    <div className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#5f5f78]">Optional improvements</div>
+                    <ul className="mt-1 space-y-0.5">
+                      {result.suggestions.map((item) => (
+                        <li key={item} className="text-[9.5px] leading-relaxed text-[#8b8ba4]">• {item}</li>
+                      ))}
+                    </ul>
                   </div>
                 ) : null}
 

@@ -1,152 +1,23 @@
-import type { ElementType, Project, TemplateMeta, WebElement } from '../types';
-import { createElement, createPage, createProject } from './docEngine';
+import type { Project, TemplateMeta, WebElement } from '../types';
+import { createPage } from './docEngine';
+import {
+  animate,
+  baseProject,
+  ctaBand,
+  el,
+  featureGrid,
+  footer,
+  heroCentered,
+  mobile,
+  navbar,
+  responsive,
+  withPages,
+  type Palette,
+  type Style,
+} from './templateKit';
+import { PRO_TEMPLATES } from './templatesPro';
 
-type Style = Record<string, string>;
-
-function el(
-  type: ElementType,
-  content = '',
-  style: Style = {},
-  props: Record<string, string> = {},
-  children: WebElement[] = []
-): WebElement {
-  const e = createElement(type);
-  e.content = content;
-  e.style = { ...e.style, ...style };
-  e.props = { ...e.props, ...props };
-  if (children.length) e.children = children;
-  return e;
-}
-
-function mobile(e: WebElement, style: Style): WebElement {
-  e.responsive.mobile = { ...e.responsive.mobile, ...style };
-  e.responsive.tablet = { ...e.responsive.tablet, ...style };
-  return e;
-}
-
-interface Palette {
-  bg: string;
-  surface: string;
-  border: string;
-  text: string;
-  muted: string;
-  accent: string;
-  accentText: string;
-  heroBg: string;
-}
-
-function navbar(p: Palette, brand: string, links: string[], cta: string): WebElement {
-  const linkEls = links.map((l) =>
-    el('link', l, { color: p.muted, 'text-decoration': 'none', 'font-size': '14px', 'font-weight': '500' }, { href: '#' })
-  );
-  return el(
-    'navbar',
-    '',
-    { background: p.bg, 'border-bottom': `1px solid ${p.border}`, padding: '18px 40px' },
-    {},
-    [
-      el('text', brand, { 'font-size': '20px', 'font-weight': '800', color: p.text, 'letter-spacing': '-0.02em' }),
-      el('flex', '', { display: 'flex', gap: '28px', 'align-items': 'center', 'justify-content': 'center' }, {}, linkEls),
-      el('button', cta, { background: p.accent, color: p.accentText, padding: '10px 18px', 'border-radius': '10px', 'font-size': '14px' }, { href: '#' }),
-    ]
-  );
-}
-
-function footer(p: Palette, brand: string, tagline: string): WebElement {
-  return el(
-    'footer',
-    '',
-    { padding: '56px 40px', 'border-top': `1px solid ${p.border}`, background: p.bg, 'text-align': 'center' },
-    {},
-    [
-      el('text', brand, { 'display': 'block', 'font-size': '18px', 'font-weight': '800', color: p.text, 'margin-bottom': '8px' }),
-      el('paragraph', tagline, { color: p.muted, 'font-size': '14px', margin: '0 0 8px' }),
-      el('paragraph', '© 2026 ' + brand + '. All rights reserved.', { color: p.muted, 'font-size': '12px', margin: '0' }),
-    ]
-  );
-}
-
-function heroCentered(p: Palette, kicker: string, title: string, sub: string, primary: string, secondary?: string): WebElement {
-  const buttons = [el('button', primary, { background: p.accent, color: p.accentText, padding: '14px 26px' }, { href: '#' })];
-  if (secondary) {
-    buttons.push(
-      el('button', secondary, { background: 'transparent', color: p.text, border: `1px solid ${p.border}`, padding: '14px 26px' }, { href: '#' })
-    );
-  }
-  return el(
-    'section',
-    '',
-    { padding: '110px 32px 90px', background: p.heroBg, 'text-align': 'center', position: 'relative' },
-    {},
-    [
-      el('container', '', { 'max-width': '880px', margin: '0 auto' }, {}, [
-        el('text', kicker, {
-          display: 'inline-block',
-          color: p.accent,
-          'font-size': '12px',
-          'font-weight': '700',
-          'letter-spacing': '0.14em',
-          'text-transform': 'uppercase',
-          border: `1px solid ${p.accent}33`,
-          background: `${p.accent}14`,
-          padding: '6px 14px',
-          'border-radius': '999px',
-          'margin-bottom': '24px',
-        }),
-        mobile(
-          el('heading', title, { 'font-size': '68px', 'line-height': '1.02', color: p.text, margin: '0 0 22px', 'letter-spacing': '-0.03em' }, { level: 'h1' }),
-          { 'font-size': '38px' }
-        ),
-        el('paragraph', sub, { 'font-size': '18px', color: p.muted, 'line-height': '1.7', 'max-width': '620px', margin: '0 auto 32px' }),
-        el('flex', '', { display: 'flex', gap: '12px', 'justify-content': 'center', 'flex-wrap': 'wrap' }, {}, buttons),
-      ]),
-    ]
-  );
-}
-
-function featureGrid(p: Palette, title: string, sub: string, items: Array<{ icon: string; title: string; desc: string }>): WebElement {
-  return el('section', '', { padding: '88px 32px', background: p.surface === p.bg ? '#0c0c15' : p.surface }, {}, [
-    el('container', '', { 'max-width': '1120px', margin: '0 auto' }, {}, [
-      el('heading', title, { 'font-size': '38px', color: p.text, margin: '0 0 12px', 'text-align': 'center' }, { level: 'h2' }),
-      el('paragraph', sub, { color: p.muted, 'text-align': 'center', 'max-width': '560px', margin: '0 auto 48px' }),
-      el(
-        'grid',
-        '',
-        { display: 'grid', 'grid-template-columns': 'repeat(3, 1fr)', gap: '20px' },
-        {},
-        items.map((it) =>
-          el('card', '', { background: p.bg, border: `1px solid ${p.border}`, 'border-radius': '18px', padding: '28px' }, {}, [
-            el('icon', '', { color: p.accent, 'font-size': '26px', 'margin-bottom': '18px', display: 'inline-flex' }, { glyph: it.icon }),
-            el('heading', it.title, { 'font-size': '19px', color: p.text, margin: '0 0 8px' }, { level: 'h3' }),
-            el('paragraph', it.desc, { color: p.muted, 'font-size': '14px', 'line-height': '1.7', margin: '0' }),
-          ])
-        )
-      ),
-    ]),
-  ]);
-}
-
-function ctaBand(p: Palette, title: string, sub: string, button: string): WebElement {
-  return el(
-    'section',
-    '',
-    {
-      padding: '80px 32px',
-      background: `linear-gradient(120deg, ${p.accent}22, transparent 60%)`,
-      'border-top': `1px solid ${p.border}`,
-      'border-bottom': `1px solid ${p.border}`,
-      'text-align': 'center',
-    },
-    {},
-    [
-      el('container', '', { 'max-width': '720px', margin: '0 auto' }, {}, [
-        el('heading', title, { 'font-size': '36px', color: p.text, margin: '0 0 12px' }, { level: 'h2' }),
-        el('paragraph', sub, { color: p.muted, 'margin': '0 0 26px' }),
-        el('button', button, { background: p.accent, color: p.accentText, padding: '14px 28px' }, { href: '#' }),
-      ]),
-    ]
-  );
-}
+export * from './templateKit';
 
 export const TEMPLATES: TemplateMeta[] = [
   {
@@ -155,6 +26,8 @@ export const TEMPLATES: TemplateMeta[] = [
     category: 'Gaming',
     description: 'Neon arena landing page with game cards and season CTA.',
     gradient: 'linear-gradient(135deg,#2b1b6b 0%,#7c5cff 55%,#22d3ee 120%)',
+    accent: '#7c5cff',
+    tags: ['gaming', 'esports', 'neon', 'landing'],
     build: buildGaming,
   },
   {
@@ -163,6 +36,8 @@ export const TEMPLATES: TemplateMeta[] = [
     category: 'Business',
     description: 'Clean corporate site with services, stats and about page.',
     gradient: 'linear-gradient(135deg,#0b2a4a 0%,#2563eb 70%,#38bdf8 120%)',
+    accent: '#2563eb',
+    tags: ['corporate', 'consulting', 'multi-page', 'company'],
     build: buildBusiness,
   },
   {
@@ -171,6 +46,8 @@ export const TEMPLATES: TemplateMeta[] = [
     category: 'Portfolio',
     description: 'Personal portfolio with selected work grid and contact CTA.',
     gradient: 'linear-gradient(135deg,#111018 0%,#3b2f63 60%,#f472b6 130%)',
+    accent: '#f472b6',
+    tags: ['designer', 'work', 'personal', 'creative'],
     build: buildPortfolio,
   },
   {
@@ -179,6 +56,8 @@ export const TEMPLATES: TemplateMeta[] = [
     category: 'SaaS',
     description: 'Conversion-focused SaaS page with pricing and FAQ.',
     gradient: 'linear-gradient(135deg,#1a1040 0%,#7c3aed 60%,#c084fc 120%)',
+    accent: '#7c3aed',
+    tags: ['startup', 'pricing', 'conversion', 'product'],
     build: buildSaas,
   },
   {
@@ -187,6 +66,8 @@ export const TEMPLATES: TemplateMeta[] = [
     category: 'Agency',
     description: 'Bold typography agency site with services and work gallery.',
     gradient: 'linear-gradient(135deg,#2b0f0a 0%,#e3502f 65%,#fbbf24 120%)',
+    accent: '#e3502f',
+    tags: ['studio', 'brand', 'bold', 'editorial'],
     build: buildAgency,
   },
   {
@@ -195,6 +76,8 @@ export const TEMPLATES: TemplateMeta[] = [
     category: 'Technology',
     description: 'Modern product site with feature grid and metrics.',
     gradient: 'linear-gradient(135deg,#062b33 0%,#0891b2 65%,#22d3ee 120%)',
+    accent: '#0891b2',
+    tags: ['product', 'metrics', 'infrastructure', 'modern'],
     build: buildTech,
   },
   {
@@ -203,6 +86,8 @@ export const TEMPLATES: TemplateMeta[] = [
     category: 'Blog',
     description: 'Minimal writing site with articles and newsletter form.',
     gradient: 'linear-gradient(135deg,#1c1710 0%,#b45309 65%,#fcd34d 120%)',
+    accent: '#b45309',
+    tags: ['writing', 'newsletter', 'minimal', 'essays'],
     build: buildBlog,
   },
   {
@@ -211,15 +96,12 @@ export const TEMPLATES: TemplateMeta[] = [
     category: 'E-commerce',
     description: 'Storefront with product grid, categories and benefits.',
     gradient: 'linear-gradient(135deg,#0f172a 0%,#334155 60%,#94a3b8 120%)',
+    accent: '#64748b',
+    tags: ['store', 'shop', 'products', 'retail'],
     build: buildEcommerce,
   },
+  ...PRO_TEMPLATES,
 ];
-
-function baseProject(name: string, category: string): Project {
-  const project = createProject(name);
-  project.settings.seoDescription = `${name} — built with Webora.`;
-  return project;
-}
 
 /* ------------------------------- GAMING ------------------------------- */
 
@@ -879,22 +761,37 @@ function buildBlog(): Project {
   ];
   project.pages[0].elements = [
     navbar(p, "Sam's Notes", ['Writing', 'About', 'Newsletter'], 'Subscribe'),
-    el('section', '', { padding: '100px 32px 70px', background: p.heroBg }, {}, [
+    responsive(
+      el('section', '', { padding: '100px 32px 70px', background: p.heroBg }, {}, [
       el('container', '', { 'max-width': '860px', margin: '0 auto' }, {}, [
-        el('text', 'ESSAYS & FIELD NOTES', { color: p.accent, 'font-size': '12px', 'font-weight': '700', 'letter-spacing': '0.16em', display: 'block', 'margin-bottom': '20px' }),
-        mobile(
-          el('heading', 'Essays on building things.', { 'font-size': '64px', 'line-height': '1.02', color: p.text, margin: '0 0 20px', 'letter-spacing': '-0.03em' }, { level: 'h1' }),
-          { 'font-size': '38px' }
+        animate(
+          el('text', 'ESSAYS & FIELD NOTES', { color: p.accent, 'font-size': '12px', 'font-weight': '700', 'letter-spacing': '0.16em', display: 'block', 'margin-bottom': '20px' }),
+          'fade-down',
+          { trigger: 'load', delay: 60 }
         ),
-        el('paragraph', 'Notes on software, craft and the small habits that compound. Written slowly, published when ready.', {
-          color: p.muted,
-          'font-size': '18px',
-          'line-height': '1.75',
-          'max-width': '560px',
-          margin: '0',
-        }),
+        animate(
+          mobile(
+            el('heading', 'Essays on building things.', { 'font-size': '64px', 'line-height': '1.02', color: p.text, margin: '0 0 20px', 'letter-spacing': '-0.03em' }, { level: 'h1' }),
+            { 'font-size': '38px' }
+          ),
+          'fade-up',
+          { trigger: 'load', delay: 140 }
+        ),
+        animate(
+          el('paragraph', 'Notes on software, craft and the small habits that compound. Written slowly, published when ready.', {
+            color: p.muted,
+            'font-size': '18px',
+            'line-height': '1.75',
+            'max-width': '560px',
+            margin: '0',
+          }),
+          'fade-up',
+          { trigger: 'load', delay: 220 }
+        ),
       ]),
     ]),
+      { padding: '64px 16px 48px' }
+    ),
     el('section', '', { padding: '60px 32px 80px' }, {}, [
       el('container', '', { 'max-width': '860px', margin: '0 auto' }, {}, [
         el('heading', 'Latest writing', { 'font-size': '30px', color: p.text, margin: '0 0 28px' }, { level: 'h2' }),

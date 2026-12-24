@@ -1,4 +1,12 @@
 import type { Page, Project, WebElement } from '../types';
+import {
+  animationAttrs,
+  animationCssForElement,
+  animationKeyframesCss,
+  collectAnimationPresets,
+  generateAnimationObserverJs,
+} from './animation';
+import { customFontFaceCss } from './styling';
 import { escapeHtml, slugify } from './utils';
 
 export const PLACEHOLDER_IMG =
@@ -69,27 +77,37 @@ button { font-family: inherit; }
 .w-mail-body { margin: 0; font-size: 14px; line-height: 1.7; color: #a3a3b8; white-space: pre-wrap; }
 .w-mail-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12px; color: #8b8ba3; }
 .w-mail-button { display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; gap: 8px; padding: 11px 20px; border-radius: 10px; background: #7c5cff; color: #fff; font-weight: 600; font-size: 14px; text-decoration: none; transition: filter .15s ease; }
-.w-mail-button:hover { filter: brightness(1.1); }`;
+.w-mail-button:hover { filter: brightness(1.1); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}`;
 
 export function generateCss(project: Project, opts: { minify?: boolean } = {}): string {
   const parts: string[] = [BASE_CSS];
+  const allElements = flattenAll(project);
+  const fontFaces = customFontFaceCss(project.assets || []);
+  if (fontFaces) parts.push(fontFaces);
+  const keyframes = animationKeyframesCss(collectAnimationPresets(allElements));
+  if (keyframes) parts.push(keyframes);
 
-  for (const page of project.pages) {
-    for (const el of flatten(page.elements)) {
-      if (el.type === 'customCss') continue;
-      const cls = classFor(el);
-      if (Object.keys(el.style).length) {
-        parts.push(`.${cls} {\n${styleToCss(el.style)}\n}`);
-      }
-      if (Object.keys(el.hover).length) {
-        parts.push(`.${cls}:hover {\n${styleToCss(el.hover)}\n}`);
-      }
-      if (Object.keys(el.responsive.tablet).length) {
-        parts.push(`@media (max-width: 900px) {\n  .${cls} {\n${styleToCss(el.responsive.tablet, '    ')}\n  }\n}`);
-      }
-      if (Object.keys(el.responsive.mobile).length) {
-        parts.push(`@media (max-width: 600px) {\n  .${cls} {\n${styleToCss(el.responsive.mobile, '    ')}\n  }\n}`);
-      }
+  for (const el of allElements) {
+    if (el.type === 'customCss') continue;
+    const cls = classFor(el);
+    const anim = animationCssForElement(el, cls);
+    if (anim.base) parts.push(anim.base);
+    if (Object.keys(el.style).length) {
+      parts.push(`.${cls} {\n${styleToCss(el.style)}\n}`);
+    }
+    if (anim.hover) parts.push(anim.hover);
+    if (Object.keys(el.hover).length) {
+      parts.push(`.${cls}:hover {\n${styleToCss(el.hover)}\n}`);
+    }
+    if (anim.scroll) parts.push(anim.scroll);
+    if (Object.keys(el.responsive.tablet).length) {
+      parts.push(`@media (max-width: 900px) {\n  .${cls} {\n${styleToCss(el.responsive.tablet, '    ')}\n  }\n}`);
+    }
+    if (Object.keys(el.responsive.mobile).length) {
+      parts.push(`@media (max-width: 600px) {\n  .${cls} {\n${styleToCss(el.responsive.mobile, '    ')}\n  }\n}`);
     }
   }
 
@@ -126,6 +144,9 @@ function attrs(el: WebElement): string {
   const extra = el.props.className ? ` ${el.props.className.replace(/"/g, '')}` : '';
   let out = ` class="${cls}${extra}"`;
   if (el.props.id) out += ` id="${escapeHtml(el.props.id)}"`;
+  for (const [key, value] of Object.entries(animationAttrs(el))) {
+    out += ` ${key}="${escapeHtml(value)}"`;
+  }
   return out;
 }
 
@@ -832,7 +853,8 @@ export function generateBaseJs(options: RuntimeOptions = {}): string {
       }
     });
   });
-})();`;
+})();
+${generateAnimationObserverJs()}`;
 }
 
 export interface ExportFile {

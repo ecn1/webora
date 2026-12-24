@@ -19,7 +19,8 @@ export function Templates({ onNewProject }: { onNewProject: () => void }) {
           (category === 'All' || t.category === category) &&
           (t.name.toLowerCase().includes(search.toLowerCase()) ||
             t.description.toLowerCase().includes(search.toLowerCase()) ||
-            t.category.toLowerCase().includes(search.toLowerCase()))
+            t.category.toLowerCase().includes(search.toLowerCase()) ||
+            (t.tags ?? []).some((tag) => tag.toLowerCase().includes(search.toLowerCase())))
       ),
     [category, search]
   );
@@ -124,6 +125,19 @@ export function Templates({ onNewProject }: { onNewProject: () => void }) {
                 </div>
                 <div className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[#6d6d86]">
                   {template.description}
+                </div>
+                <div className="mt-2.5 flex flex-wrap items-center gap-1">
+                  <span className="rounded border border-accent/20 bg-accent/[0.07] px-1.5 py-0.5 text-[9px] font-medium text-[#b9a9ea]">
+                    Responsive · animated
+                  </span>
+                  {(template.tags ?? []).slice(0, 2).map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded border border-white/[0.07] px-1.5 py-0.5 text-[9px] text-[#6f6f88]"
+                    >
+                      {tag}
+                    </span>
+                  ))}
                 </div>
               </div>
             </button>
