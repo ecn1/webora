@@ -6,6 +6,15 @@ Built with Electron 33, React 18, TypeScript, Vite, Tailwind, Zustand, Monaco an
 
 ---
 
+## What's new in 1.3.0
+
+- **Smarter AI generation guidance.** Generation prompts now include stronger design-system direction: colour, type scale, spacing rhythm, section variety, and responsive overrides.
+- **More reliable AI edits.** Invalid structured edits are repaired with up to 3 attempts before showing a recoverable error.
+- **Design improvement suggestions.** After AI generation or editing, Webora surfaces deterministic, optional suggestions (navbar/footer coverage, broken internal paths, missing page SEO, low animation coverage, missing responsive overrides, unoptimized media). Suggestions are never applied automatically.
+- **Ambiguity clarification.** Short ambiguous edit instructions (such as "make it better") return a clarification question instead of being applied blindly.
+- **AI Studio and editor assistant UX.** Clarifications render as assistant questions (not error toasts), and suggestions appear as optional follow-ups in AI Studio and the editor AI assistant.
+- **Accessibility and SEO utilities.** Added deterministic accessibility-check and sitemap/robots.txt generator utilities in `src/lib/a11y.ts` for project and export workflows.
+
 ## What's new in 1.2.1
 
 - **Freeform canvas.** A new **Freeform** toggle in the editor toolbar (next to zoom) lets you drag any element anywhere on the page, position it with exact coordinates, and rotate it to any angle. It is on by default and sits alongside the normal flow layout.
@@ -33,11 +42,11 @@ Built with Electron 33, React 18, TypeScript, Vite, Tailwind, Zustand, Monaco an
 
 ### Option A — Installer
 
-Download `Webora.Setup.1.2.1.exe` from the [v1.2.1 release](https://github.com/ecn1/webora/releases/tag/v1.2.1) and run it. The NSIS installer lets you choose the install folder and creates Desktop and Start Menu shortcuts.
+Download `Webora.Setup.1.3.0.exe` from the [v1.3.0 release](https://github.com/ecn1/webora/releases/tag/v1.3.0) and run it. The NSIS installer lets you choose the install folder and creates Desktop and Start Menu shortcuts.
 
 ### Option B — Portable
 
-Download `Webora.1.2.1.exe` from the same release and run it. No installation; it unpacks to a temporary folder and launches. Projects are still stored in `%APPDATA%\webora\webora-data`, so they persist between runs.
+Download `Webora.1.3.0.exe` from the same release and run it. No installation; it unpacks to a temporary folder and launches. Projects are still stored in `%APPDATA%\webora\webora-data`, so they persist between runs.
 
 Both binaries are unsigned, so Windows SmartScreen may show a warning. Choose **More info → Run anyway**. SHA-256 checksums are in the release notes and `DEVELOPMENT_LOG.md`; verify with `Get-FileHash <file> -Algorithm SHA256`.
 
