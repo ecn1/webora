@@ -1,35 +1,26 @@
-# Changelog
+﻿# Changelog
 
 ## 1.3.0
 
 ### Added
-- **Design-system prompting in generation**: Colours, type scale, spacing rhythm, section variety, responsive overrides
-- **3-attempt edit repair loop**: Improved repair reliability with up to 3 repair attempts
-- **Design improvement suggestions**: Deterministic design review (navbar/footer coverage, paths, SEO, animations, responsive overrides, media optimization)
-- **Ambiguity clarification**: `isAmbiguousInstruction()` + `clarificationQuestion()` for short ambiguous requests
-- **Suggestions/clarification surfaced** in AI Studio + editor assistant (never auto-applied)
-- **Clarification renders as question (kind `text`), not error**
+- **Design-system prompting in generation**: AI generation guidance for colour, type scale, spacing rhythm, section variety, and responsive overrides.
+- **3-attempt edit repair loop**: AI edit application now retries repair up to 3 attempts when model output is invalid.
+- **Deterministic design improvement suggestions**: `suggestDesignImprovements()` reviews generated/edited projects (navbar/footer coverage, broken internal paths, missing page SEO, low animation coverage, missing responsive overrides, unoptimized media).
+- **Ambiguity clarification**: Short ambiguous AI edit instructions return a clarification question instead of being applied blindly.
+- **AI suggestion/clarification UI**: Suggestions and clarification questions are surfaced in AI Studio and the editor AI assistant (suggestions are never auto-applied).
+- **Accessibility/SEO export utilities**: Added deterministic accessibility-check and sitemap/robots.txt generator utilities (`src/lib/a11y.ts`).
 
 ### Improved
-- **AI Studio + editor assistant UI**: Suggestions and clarification questions now surfaced in both interfaces
-- **Accessibility utilities**: Deterministic checker (contrast, missing-alt, heading-hierarchy, form-label, interactive-name, reduced-motion)
-- **Sitemap/robots.txt generation**: Automated generation for exported websites
-- **archived flag** in Project settings (backward-compatible default: `false`)
+- **AI Studio + editor assistant UX**: Clarifications render as assistant questions (not error toasts) and suggestions are shown as optional follow-ups.
 
-### Fixed
-- TypeScript compilation clean
-- Production build successful
-- All 58 core test checks passing
-- All 11 AI e2e checks passing
-
-### Fixed
-- TypeScript compilation errors from new files resolved
-- Build stabilization from previous error states
+### Verified
+- TypeScript compilation clean (`npx tsc --noEmit`) — previously reported.
+- Production build successful (`npm run build`) — previously reported.
+- Core checks passing (58/58) — previously reported.
+- AI e2e checks passing (11/11) — previously reported.
 
 ## 1.2.1
-- Initial release baseline
-
----
+- Initial release baseline.
 
 ## 1.2.0
 
@@ -51,10 +42,6 @@
 ### Fixed
 - TypeScript compilation errors
 - Build stabilization
-
----
-
-*Website builder and AI features for creating, editing, and exporting websites without code.*
 
 ---
 *Version 1.3.0 — Building What's Next*
